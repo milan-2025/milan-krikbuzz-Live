@@ -11,17 +11,12 @@ export interface FeedItem {
 }
 
 /** The ball-by-ball feed, newest on top (§10 Screens: Live). */
-export function BallFeed({ items, aiWritten }: { items: FeedItem[]; aiWritten: boolean }) {
+export function BallFeed({ items }: { items: FeedItem[] }) {
   return (
     <section aria-labelledby="commentary" className="space-y-3">
-      <div className="flex items-baseline justify-between gap-3 px-1">
-        <h2 id="commentary" className="text-lg font-bold">
-          Commentary
-        </h2>
-        <p className="text-sm text-ink-muted">
-          {aiWritten ? "Written by AI from ball data" : "Ball by ball"}
-        </p>
-      </div>
+      <h2 id="commentary" className="sr-only">
+        Commentary
+      </h2>
       {items.length === 0 ? (
         <p className="card p-5 text-ink-muted">The first ball is coming up. Stay tuned!</p>
       ) : (

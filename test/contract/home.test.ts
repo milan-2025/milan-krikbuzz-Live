@@ -87,3 +87,26 @@ describe("GET /match/:id (Live tab)", () => {
     }
   });
 });
+
+describe("match centre on desktop + the theme toggle (Phase 14)", () => {
+  it(
+    "has the scorecard switch, the Predict + Leaderboard and Chat panels, and a Dark mode switch",
+    async () => {
+      const { html } = await page("/match/demo");
+      const visible = text(html);
+      for (const label of ["Commentary", "Scorecard", "Leaderboard", "Chat with your stand"]) {
+        expect(visible).toContain(label);
+      }
+      expect(html).toMatch(/aria-label="Predict and leaderboard"/);
+      expect(html).toContain('role="switch"');
+      expect(visible).toContain("Dark mode");
+    },
+    PAGE_TIMEOUT_MS,
+  );
+
+  it("serves light by default: the page itself never picks dark", async () => {
+    const { html } = await page("/");
+    expect(text(html)).toContain("Dark mode");
+    expect(html).not.toMatch(/<html[^>]*data-theme="dark"/);
+  });
+});

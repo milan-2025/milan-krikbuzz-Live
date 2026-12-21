@@ -9,9 +9,13 @@ import { MatchFeed, type FeedState } from "@/client/ws";
 import type { BallMessage, Delivery, MatchStatus, PublicMatch } from "@/shared/types";
 import { AtTheCrease } from "./AtTheCrease";
 import { BallFeed, type FeedItem } from "./BallFeed";
-import { AskAiButton, BottomTabs, TAB_LABEL, type MatchTab } from "./BottomTabs";
+import { AskAiButton, BottomTabs, type MatchTab } from "./BottomTabs";
 import { Celebration, type CelebrationKind } from "./Celebration";
 import { ScoreBar } from "./ScoreBar";
+import { Scorecard } from "./Scorecard";
+import { AskPanel, ChatPanel, PredictPanel } from "./SidePanels";
+
+type LiveView = "commentary" | "scorecard";
 
 /** Keep the feed light on low-end phones. */
 const FEED_LIMIT = 60;
@@ -28,7 +32,10 @@ export interface MatchCentreProps {
   lastSeq: number;
 }
 
-/** The match page (phone first): score bar, at the crease, feed, bottom tabs. */
+/**
+ * The match page. Phones: score bar, one section at a time, bottom tabs. Desktop (≥ 1024px):
+ * the feed in the centre with Predict + Leaderboard and Chat side panels (§10).
+ */
 export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreProps) {
   const router = useRouter();
   const [live] = useState(
@@ -53,6 +60,7 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
   );
   const [announcement, setAnnouncement] = useState({ polite: "", urgent: "" });
   const [tab, setTab] = useState<MatchTab>("live");
+  const [view, setView] = useState<LiveView>("commentary");
   const celebrating = useRef(false);
 
   const endCelebration = useCallback(() => {
@@ -139,8 +147,14 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
     }));
   }, [feed, commentary, scoreboard]);
 
+  const aiWritten = Object.keys(commentary).length > 0;
+  // On phones only the chosen tab shows; on desktop both side panels always show.
+  const shown = (section: MatchTab) => (tab === section ? "" : "hidden lg:block");
+
   return (
-    <div className={`min-h-dvh pb-24 ${celebration?.kind === "wicket" ? "animate-shake" : ""}`}>
+    <div
+      className={`min-h-dvh pb-24 lg:pb-8 ${celebration?.kind === "wicket" ? "animate-shake" : ""}`}
+    >
       <ScoreBar
         match={match}
         status={status}
@@ -149,18 +163,66 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
         pulse={celebration?.kind === "wicket"}
       />
 
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-4">
-        {tab === "live" ? (
-          <>
-            <AtTheCrease scoreboard={scoreboard} />
-            <BallFeed items={items} aiWritten={Object.keys(commentary).length > 0} />
-          </>
-        ) : (
-          <ComingSoon tab={tab} />
-        )}
+      <main className="mx-auto max-w-3xl px-4 py-4 lg:grid lg:max-w-7xl lg:grid-cols-[18rem_minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
+        <aside className={`${shown("predict")} lg:order-1`} aria-label="Predict and leaderboard">
+          <PredictPanel />
+        </aside>
+
+        <div
+          className={`${tab === "live" || tab === "ask" ? "" : "hidden lg:block"} space-y-4 lg:order-2`}
+        >
+          {tab === "ask" ? (
+            <AskPanel onBack={() => setTab("live")} />
+          ) : (
+            <>
+              <AtTheCrease scoreboard={scoreboard} />
+              <div className="flex items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label="Show"
+                  className="inline-flex rounded-full border border-line bg-surface p-1"
+                >
+                  {(["commentary", "scorecard"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={view === option}
+                      onClick={() => setView(option)}
+                      className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                        view === option ? "bg-brand text-brand-ink shadow-card" : "text-ink-muted"
+                      }`}
+                    >
+                      {option === "commentary" ? "Commentary" : "Scorecard"}
+                    </button>
+                  ))}
+                </div>
+                {view === "commentary" && (
+                  <p className="text-right text-sm text-ink-muted">
+                    {aiWritten ? "Written by AI from ball data" : "Ball by ball"}
+                  </p>
+                )}
+              </div>
+              {view === "commentary" ? (
+                <BallFeed items={items} />
+              ) : (
+                <Scorecard match={match} scoreboard={scoreboard} />
+              )}
+            </>
+          )}
+        </div>
+
+        <aside className={`${shown("chat")} lg:order-3`} aria-label="Chat">
+          <ChatPanel />
+        </aside>
       </main>
 
-      {tab === "live" && <AskAiButton onClick={() => setTab("ask")} />}
+      {/* §10: floats bottom-right on the Live tab. On desktop the Live view is always there. */}
+      {tab !== "ask" && (
+        <AskAiButton
+          onClick={() => setTab("ask")}
+          className={tab === "live" ? "" : "hidden lg:inline-flex"}
+        />
+      )}
       <BottomTabs tab={tab} onChange={setTab} />
 
       {celebration && (
@@ -175,30 +237,6 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
         {announcement.urgent}
       </div>
     </div>
-  );
-}
-
-const SOON: Record<Exclude<MatchTab, "live">, { title: string; text: string }> = {
-  predict: {
-    title: "How many runs in the next over?",
-    text: "Guess the runs in each over, win points and climb the leaderboard. Opening very soon!",
-  },
-  chat: {
-    title: "Chat with your stand",
-    text: "Cheer, react and talk cricket with fans in your stand. Opening very soon!",
-  },
-  ask: {
-    title: "Ask anything about this match",
-    text: "Who's the top scorer? How many sixes so far? Ask by typing or by voice. Opening very soon!",
-  },
-};
-
-function ComingSoon({ tab }: { tab: Exclude<MatchTab, "live"> }) {
-  return (
-    <section className="card p-6" aria-label={TAB_LABEL[tab]}>
-      <h2 className="text-xl font-extrabold">{SOON[tab].title}</h2>
-      <p className="mt-2 text-ink-muted">{SOON[tab].text}</p>
-    </section>
   );
 }
 

@@ -1,14 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ThemeToggle } from "./ThemeToggle";
 
 /**
  * The app header on every page: the Krikbuzz mark + name on the left (a link home), the
- * account action on the right. Sticky and glassy, so content scrolls under it.
+ * theme toggle and the account action on the right. Sticky and glassy, so content scrolls under it.
  */
 export function AppHeader({ action, sticky = true }: { action?: ReactNode; sticky?: boolean }) {
   return (
     <header className={`glass z-30 border-b border-line ${sticky ? "sticky top-0" : ""}`}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
         <Link
           href="/"
           className="flex min-h-12 items-center gap-2.5 rounded-xl pr-2"
@@ -19,7 +20,10 @@ export function AppHeader({ action, sticky = true }: { action?: ReactNode; stick
             Krik<span className="text-brand-text">buzz</span>
           </span>
         </Link>
-        {action ?? <SignInLink />}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle />
+          {action ?? <SignInLink />}
+        </div>
       </div>
     </header>
   );

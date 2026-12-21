@@ -36,14 +36,7 @@ const TABS: Array<{ id: MatchTab; label: string; icon: ReactNode }> = [
   },
 ];
 
-export const TAB_LABEL: Record<MatchTab, string> = {
-  live: "Live",
-  predict: "Predict",
-  chat: "Chat",
-  ask: "Ask AI",
-};
-
-/** The bottom tab bar (§10): 4 tabs, icon + text label, tap targets ≥ 48px. */
+/** The bottom tab bar (§10): 4 tabs, icon + text label, tap targets ≥ 48px. Phones and tablets. */
 export function BottomTabs({
   tab,
   onChange,
@@ -54,7 +47,7 @@ export function BottomTabs({
   return (
     <nav
       aria-label="Match sections"
-      className="glass fixed inset-x-0 bottom-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)]"
+      className="glass fixed inset-x-0 bottom-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto grid max-w-3xl grid-cols-4">
         {TABS.map((item) => {
@@ -94,12 +87,18 @@ export function BottomTabs({
 }
 
 /** Floats bottom-right on the Live tab (§10 AI-first). */
-export function AskAiButton({ onClick }: { onClick: () => void }) {
+export function AskAiButton({
+  onClick,
+  className = "",
+}: {
+  onClick: () => void;
+  className?: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="btn btn-primary fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 rounded-full shadow-pop"
+      className={`btn btn-primary fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 rounded-full shadow-pop lg:right-8 lg:bottom-8 ${className}`}
     >
       <svg
         aria-hidden="true"

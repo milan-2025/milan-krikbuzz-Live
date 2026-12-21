@@ -4,6 +4,7 @@ import type { FeedState } from "@/client/ws";
 import type { Scoreboard } from "@/shared/scoreboard";
 import type { MatchStatus, PublicMatch } from "@/shared/types";
 import { ConnectionPill } from "../ConnectionPill";
+import { ThemeToggle } from "../ThemeToggle";
 
 /**
  * The sticky score bar (§10): teams, runs/wickets, overs, run rate, live dot. The score is the
@@ -37,7 +38,7 @@ export function ScoreBar({
           className="pointer-events-none absolute inset-0 animate-wicket-pulse bg-wicket"
         />
       )}
-      <div className="relative mx-auto max-w-3xl">
+      <div className="relative mx-auto max-w-3xl lg:max-w-7xl">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -72,9 +73,13 @@ export function ScoreBar({
             )}
             {badge.label}
           </span>
+          {/* Phones change the theme from the Home header: the score keeps the room here. */}
+          <div className="hidden md:block">
+            <ThemeToggle onScorebar />
+          </div>
         </div>
 
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 space-y-2 lg:grid lg:grid-cols-2 lg:gap-x-12 lg:space-y-0">
           {view.lines.map((line) => (
             <TeamScore key={line.shortName} line={line} />
           ))}
