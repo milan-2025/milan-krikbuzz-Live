@@ -20,10 +20,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f5fb" },
-    { media: "(prefers-color-scheme: dark)", color: "#060a17" },
-  ],
+  // Light by default whatever the system setting is, so the browser bar matches it.
+  themeColor: "#f3f5fb",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

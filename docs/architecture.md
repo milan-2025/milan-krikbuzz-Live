@@ -750,7 +750,8 @@ complexity out of the controls and put the excitement into the visuals and momen
   `prefers-reduced-motion`, and colour is never the only signal.
 - **Performance:** small JS bundle, no heavy UI libraries, lazy-load the Chat and Ask tabs, works
   smoothly on a low-end Android phone. Use system fonts or one self-hosted font.
-- Light theme by default, dark mode follows the system setting.
+- Light theme by default, **whatever the system setting is**. Dark mode is used only when the user
+  turns it on with the theme toggle (the choice is saved). (Decided by the user, 2026-12-21.)
 
 ### Screens
 1. **Home (`/`)** — a list of match cards. The demo match is shown first with a "LIVE" badge and

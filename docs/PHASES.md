@@ -64,6 +64,9 @@ layout and screen content only where `architecture.md` says nothing.
    id. Phase 12 shows the button; phase 27 makes it subscribe, because web push needs the service
    worker from phase 26. Until then a tap explains that alerts are coming soon.
 4. **Tab label.** `architecture.md`: **Live · Predict · Chat · Ask AI**.
+5. **Default theme.** Always light, whatever the system setting is. Dark only when the user turns
+   it on with the toggle (phase 14), and that choice is saved. (User decision; `architecture.md`
+   §10 updated to match.)
 
 ## Local environment notes
 

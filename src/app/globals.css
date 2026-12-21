@@ -2,8 +2,8 @@
 
 /*
  * Krikbuzz Live design tokens (architecture.md §10: bold, vibrant, night-stadium feel, WCAG AA).
- * Two themes: light (default) and dark. <html data-theme> is set before first paint by the
- * script in layout.tsx; it follows the system setting unless the user picked one.
+ * Two themes: light (always the default, whatever the system setting) and dark (only when the
+ * user picks it). <html data-theme> is set before first paint by the script in layout.tsx.
  * Every "-ink" token is the text colour to use ON its background token.
  * src/app/tokens.test.ts checks the contrast of each pair in both themes.
  */
