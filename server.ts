@@ -8,7 +8,7 @@ import { closeMongo, connectMongo } from "./src/server/lib/mongo";
 import { verifyToken } from "./src/server/lib/auth";
 import { isShuttingDown } from "./src/server/lib/lifecycle";
 import { closeRedis, connectRedis, createRedisConnection, getRedis } from "./src/server/lib/redis";
-import { refreshScoreboard, warmCache } from "./src/server/services/balls";
+import { ballPagesSince, refreshScoreboard, warmCache } from "./src/server/services/balls";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
 import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
@@ -56,6 +56,7 @@ async function main(): Promise<void> {
   const hub = new Hub({
     subscriber: createRedisConnection("sub"),
     findMatch: getMatch,
+    ballPages: (match, since) => ballPagesSince(match, since),
     identify: (token) => verifyToken(token)?.id ?? null,
     isShuttingDown,
     maxConnections: config.WS_MAX_CONNECTIONS_PER_COPY,

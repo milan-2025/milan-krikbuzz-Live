@@ -11,8 +11,8 @@ import { getRedis } from "@/server/lib/redis";
  * caller just falls back to MongoDB.
  */
 
-/** Pulls `"seq":<n>` out of a cached ball message without parsing all of it. */
-function seqOf(json: string): number {
+/** Pulls `"seq":<n>` out of a ball message JSON without parsing all of it. */
+export function seqOf(json: string): number {
   const match = /"seq":(\d+)/.exec(json);
   return match ? Number(match[1]) : Number.NaN;
 }

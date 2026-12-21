@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { keys } from "@/server/lib/keys";
 import { createRedisConnection, getRedis } from "@/server/lib/redis";
 import type { MatchDoc } from "@/server/services/matches";
-import { CLOSE_SERVICE_RESTART, Hub, type HubOptions } from "@/server/ws/hub";
+import {
+  CLOSE_CATCH_UP_FAILED,
+  CLOSE_SERVICE_RESTART,
+  Hub,
+  MAX_CATCH_UP_BUFFER,
+  type HubOptions,
+} from "@/server/ws/hub";
 import { DESERT_HAWKS, MONSOON_KINGS } from "@/server/sim/rosters";
 import { connectIntegrationServices } from "../support/integration-helpers";
 import { isBall, isStatus, refusedUpgrade, TestSocket } from "../support/ws-client";
@@ -32,6 +38,7 @@ async function startHub(overrides: Partial<HubOptions> = {}) {
   const hub = new Hub({
     subscriber: createRedisConnection("test-sub"),
     findMatch: async (id) => (id === MATCH_ID ? match : null),
+    ballPages: async function* () {},
     identify: () => null,
     isShuttingDown: () => false,
     maxConnections: 100,
@@ -54,6 +61,15 @@ async function startHub(overrides: Partial<HubOptions> = {}) {
 }
 
 const ball = (seq: number) => ({ type: "ball", seq, matchId: MATCH_ID });
+const ballJson = (seq: number) => JSON.stringify(ball(seq));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A promise the test resolves by hand, to hold a backfill in the middle. */
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+}
 const publish = (message: unknown) =>
   getRedis().publish(keys.matchChannel(MATCH_ID), JSON.stringify(message));
 
@@ -63,6 +79,83 @@ afterEach(async () => {
     await hub.stop();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+describe("Hub catch-up (§7: subscribe → buffer → backfill → flush → live)", () => {
+  it("backfills stored balls after since, then goes live", async () => {
+    const { connect } = await startHub({
+      ballPages: async function* (_match, since) {
+        yield [1, 2, 3].filter((seq) => seq > since).map(ballJson);
+      },
+    });
+    const socket = await connect({ matchId: MATCH_ID, since: 1 });
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 3);
+    await publish(ball(4));
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 4);
+    expect(socket.messages.map((m) => (isBall(m) ? m.seq : m.type))).toEqual(["status", 2, 3, 4]);
+  });
+
+  it("keeps live messages that arrive during backfill and sends each ball once, in order", async () => {
+    const held = gate();
+    const { connect } = await startHub({
+      ballPages: async function* () {
+        yield [ballJson(1), ballJson(2)];
+        await held.opened;
+        yield [ballJson(3)]; // stored meanwhile, and also published live: a duplicate
+      },
+    });
+    const socket = await connect({ matchId: MATCH_ID, since: 0 });
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 2);
+
+    await publish(ball(2));
+    await publish(ball(3));
+    await publish({ type: "commentary", ballSeq: 3, text: "Driven for three." });
+    await publish(ball(4));
+    await sleep(300); // let the hub put them in the buffer
+    expect(socket.balls().map((b) => b.seq)).toEqual([1, 2]); // nothing live yet
+
+    held.open();
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 4);
+    await publish(ball(5));
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 5);
+    expect(socket.messages.map((m) => (isBall(m) ? m.seq : m.type))).toEqual([
+      "status",
+      1,
+      2,
+      3,
+      "commentary",
+      4,
+      5,
+    ]);
+  });
+
+  it("drops a socket whose catch-up buffer overflows (the client reconnects)", async () => {
+    const held = gate();
+    const { connect } = await startHub({
+      ballPages: async function* () {
+        await held.opened;
+      },
+    });
+    const socket = await connect();
+    await socket.waitFor(isStatus);
+    const pipeline = getRedis().pipeline();
+    for (let seq = 1; seq <= MAX_CATCH_UP_BUFFER + 1; seq++) {
+      pipeline.publish(keys.matchChannel(MATCH_ID), ballJson(seq));
+    }
+    await pipeline.exec();
+    expect(await socket.waitForClose()).toBe(1006); // terminated, no close frame
+    held.open();
+  });
+
+  it("closes with 1011 when the backfill fails, so the client retries", async () => {
+    const { connect } = await startHub({
+      ballPages: async function* () {
+        throw new Error("MongoDB is down");
+      },
+    });
+    const socket = await connect();
+    expect(await socket.waitForClose()).toBe(CLOSE_CATCH_UP_FAILED);
+  });
 });
 
 describe("Hub", () => {

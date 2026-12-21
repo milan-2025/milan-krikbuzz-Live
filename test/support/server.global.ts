@@ -5,7 +5,11 @@ import { MongoClient } from "mongodb";
 import type { TestProject } from "vitest/node";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const TEST_PORT = 3999;
+/** Two copies, like production (§7 "Scaling the hub"): A serves most tests, B the cross-copy ones. */
+const COPIES = [
+  { name: "test-a", port: 3999, distDir: ".next-test" },
+  { name: "test-b", port: 3998, distDir: ".next-test-b" },
+] as const;
 const STARTUP_TIMEOUT_MS = 150_000;
 
 /** Isolated test database and Redis DB, so tests never touch dev data. Overridable from the shell. */
@@ -21,14 +25,18 @@ const TEST_DEFAULTS = {
   SIM_BALL_INTERVAL_MS: "2500",
 };
 
-let child: ChildProcess | undefined;
+const children: ChildProcess[] = [];
 
-async function waitForHealth(baseUrl: string, deadline: number): Promise<void> {
+async function waitForHealth(
+  baseUrl: string,
+  deadline: number,
+  child?: ChildProcess,
+): Promise<void> {
   let lastError: unknown;
   while (Date.now() < deadline) {
     if (child && child.exitCode !== null) {
       throw new Error(
-        `Test server exited early with code ${child.exitCode}. Are MongoDB and Redis running? ` +
+        `Test server ${baseUrl} exited early with code ${child.exitCode}. Are MongoDB and Redis running? ` +
           "Start Docker Desktop, then: docker compose -f docker-compose.dev.yml up -d --wait",
       );
     }
@@ -64,56 +72,72 @@ async function resetTestData(): Promise<void> {
   }
 }
 
-function stopServer(): void {
-  if (!child?.pid || child.exitCode !== null) return;
-  if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-  } else {
-    child.kill("SIGTERM");
+function stopServers(): void {
+  for (const child of children.splice(0)) {
+    if (!child.pid || child.exitCode !== null) continue;
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      child.kill("SIGTERM");
+    }
   }
 }
 
+function startCopy({ name, port, distDir }: (typeof COPIES)[number]): ChildProcess {
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL("../../node_modules/tsx/dist/cli.mjs", import.meta.url)), "server.ts"],
+    {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST: "127.0.0.1",
+        NEXT_DIST_DIR: distDir,
+        LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
+        INSTANCE_ID: name,
+        ...TEST_DEFAULTS,
+      },
+      stdio: ["ignore", "inherit", "inherit"],
+    },
+  );
+  children.push(child);
+  return child;
+}
+
 /**
- * Contract tests run against TEST_BASE_URL when it is set (e.g. a staging or production URL).
- * Otherwise this starts a real `server.ts` on a private port and stops it afterwards.
+ * Contract tests run against TEST_BASE_URL when it is set (e.g. a staging or production URL;
+ * TEST_BASE_URL_B, if set, is a second copy for the cross-copy tests, which are skipped without
+ * it). Otherwise this starts two real `server.ts` copies on private ports and stops them after.
  */
 export default async function setup(project: TestProject): Promise<() => void> {
   const external = process.env.TEST_BASE_URL;
-  const baseUrl = external ?? `http://127.0.0.1:${TEST_PORT}`;
-  project.provide("baseUrl", baseUrl);
-
-  if (!external) {
-    await resetTestData();
-    child = spawn(
-      process.execPath,
-      [fileURLToPath(new URL("../../node_modules/tsx/dist/cli.mjs", import.meta.url)), "server.ts"],
-      {
-        cwd: ROOT,
-        env: {
-          ...process.env,
-          PORT: String(TEST_PORT),
-          HOST: "127.0.0.1",
-          NEXT_DIST_DIR: ".next-test",
-          LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
-          INSTANCE_ID: "test",
-          ...TEST_DEFAULTS,
-        },
-        stdio: ["ignore", "inherit", "inherit"],
-      },
-    );
-  }
+  const urls = external
+    ? [external, process.env.TEST_BASE_URL_B ?? ""]
+    : COPIES.map((copy) => `http://127.0.0.1:${copy.port}`);
+  project.provide("baseUrl", urls[0]!);
+  project.provide("baseUrlB", urls[1]!);
 
   try {
-    await waitForHealth(baseUrl, Date.now() + STARTUP_TIMEOUT_MS);
+    if (external) {
+      await waitForHealth(external, Date.now() + STARTUP_TIMEOUT_MS);
+    } else {
+      await resetTestData();
+      const started = COPIES.map(startCopy);
+      const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+      await Promise.all(urls.map((url, i) => waitForHealth(url, deadline, started[i])));
+    }
   } catch (error) {
-    stopServer();
+    stopServers();
     throw error;
   }
-  return stopServer;
+  return stopServers;
 }
 
 declare module "vitest" {
   export interface ProvidedContext {
     baseUrl: string;
+    /** A second copy of the app, or "" when there is none. */
+    baseUrlB: string;
   }
 }

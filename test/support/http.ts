@@ -5,6 +5,11 @@ export function baseUrl(): string {
   return inject("baseUrl");
 }
 
+/** A second app copy (cross-copy tests), or "" when there is none. */
+export function baseUrlB(): string {
+  return inject("baseUrlB");
+}
+
 export interface JsonResponse<T = unknown> {
   status: number;
   body: T;

@@ -19,7 +19,8 @@
     "seed:admin": "tsx scripts/seed-admin.ts",
     "dev:balls": "tsx scripts/dev-balls.ts",
     "sim:print": "tsx scripts/sim-print.ts",
-    "ws:watch": "tsx scripts/ws-watch.ts"
+    "ws:watch": "tsx scripts/ws-watch.ts",
+    "dev:scale": "tsx scripts/dev-scale.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

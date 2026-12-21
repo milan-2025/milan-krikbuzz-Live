@@ -18,7 +18,7 @@ correctness-critical algorithm).
 | 7 ✅ | **Simulator engine** [§13.4]: seeded RNG, weighted outcomes, T20 rules, strike rotation, bowler rules, innings/cycle change (pure, unit-tested) | H | `pnpm test`; a script prints a whole simulated match |
 | 8 ✅ | **Leader lock + sim loop + `/simulate`** [§13.4]: Redis leader lock, over-started key, pause/resume/reset/speed/next | H | balls appear every 2.5s via `/balls`; admin `/simulate` |
 | 9 ✅ | **WS hub** [§13.5]: `/ws` upgrade, Redis pub/sub, per-match socket sets, serialize-once chunked fan-out, ping/pong, `status` | M | `pnpm ws:watch` prints live balls |
-| 10 | **Catch-up + 100k settings** [§13.5]: subscribe→buffer→backfill→flush, Redis cache vs Mongo paging, backpressure, connection caps, accept rate, `dev:scale` cross-copy test | H | reconnect with `since`; ball from copy A reaches copy B |
+| 10 ✅ | **Catch-up + 100k settings** [§13.5]: subscribe→buffer→backfill→flush, Redis cache vs Mongo paging, backpressure, connection caps, accept rate, `dev:scale` cross-copy test | H | reconnect with `since`; ball from copy A reaches copy B |
 | 11 | **Client foundation** [§13.6]: Tailwind + design tokens (light/dark), Inter, app header, API client, WS client (backoff + jitter, `lastSeq`, gap fill) | M | header renders in both themes; unit tests for WS client |
 | 12 | **Home page** [§13.6]: live match card, upcoming empty state, "During a match you can" | M | open `/` on phone width and desktop |
 | 13 | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
@@ -40,24 +40,30 @@ correctness-critical algorithm).
 | 29 | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
 | 30 | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
 | 31 | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
-| 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml` | M | `docker build` + run the image locally |
+| 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `tune-sysctl.sh`, Mongo config + backup, WireGuard, `deploy.yml`, Stage B configs | H | dry-run deploy against a local compose |
 | 34 | **README + load-test scripts** [§13.13/14]: setup, env, deploy, disaster recovery, QA notes, k6 scripts, local load smoke | M | run k6 locally at small scale |
 | 35 | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
 | 36 | **Load tests** [§13.14]: 10k → 20k → 30k on Stage A; Stage B for 100k | H | k6 results |
 
-## Open questions to settle before the phase that needs them
+## Decisions (rule: when the design PDFs and `architecture.md` disagree, `architecture.md` wins)
 
-1. **Visual direction (before phase 11).** The design PDFs are calm and neutral: grey surfaces, no
-   shadows, colour only for meaning, short motion (200 ms slide, 1 s tint). `architecture.md` §10
-   asks for bold and vibrant: confetti, screen shake, glassy panels. Plan: follow the design PDFs,
-   and keep the celebrations inside the Foundations motion spec.
-2. **Changing a prediction (before phase 16).** The Predict screen says "Saved. You can change it
-   until the over starts", but the fixed contract says a second prediction for the same over is
-   `409 already_predicted`. One of the two has to change.
-3. **"Notify me" for upcoming matches (before phase 12).** No backing feature is in the
-   architecture. Options: hide it, or reuse web push to subscribe.
-4. **Ask tab label.** The design says "Ask"; `architecture.md` says "Ask AI". Plan: follow the design.
+The user decided on 2026-12-21 that `architecture.md` is the plan. The design PDFs are used for
+layout and screen content only where `architecture.md` says nothing.
+
+1. **Visual direction (phase 11 on).** Follow `architecture.md` §10: bold and vibrant, a deep
+   night-stadium dark option, electric green for runs, gold for boundaries, hot red for wickets,
+   team colours on the score bar, score 40px+, rounded cards with soft shadows / glassy panels and
+   subtle gradients. Moments: FOUR gold flash + "4" burst, SIX number fly-up + confetti, WICKET red
+   pulse + short screen shake + "OUT!" stamp, rolling score digits, pulsing LIVE dot. Effects under
+   1.5s, one at a time, transform/opacity only, colour-only under `prefers-reduced-motion`, WCAG AA.
+2. **Changing a prediction (phase 16).** Follow the contract: a second prediction for the same over
+   is `409 already_predicted`. The UI says "Your guess is saved ✅" (§10), not "you can change it".
+3. **"Notify me" on upcoming matches (phase 12).** Shown, and backed by web push: tapping it asks
+   for notification permission and subscribes through `POST /api/push/subscribe` with that match's
+   id. Phase 12 shows the button; phase 27 makes it subscribe, because web push needs the service
+   worker from phase 26. Until then a tap explains that alerts are coming soon.
+4. **Tab label.** `architecture.md`: **Live · Predict · Chat · Ask AI**.
 
 ## Local environment notes
 

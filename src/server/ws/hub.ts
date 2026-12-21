@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { ERROR_STATUS, type ErrorCode } from "@/server/lib/errors";
 import { keys } from "@/server/lib/keys";
 import { logger } from "@/server/lib/logger";
+import { seqOf } from "@/server/services/ball-cache";
 import type { MatchDoc } from "@/server/services/matches";
 import { wsQuerySchema } from "@/shared/schemas";
 import type { ServerMessage } from "@/shared/types";
@@ -22,6 +23,13 @@ const SWEEP_EVERY_MS = 5_000;
 const CLOSE_SPREAD_MS = 5_000;
 const CLOSE_BATCHES = 10;
 export const CLOSE_SERVICE_RESTART = 1012;
+/** Catch-up failed (e.g. MongoDB down): the client reconnects and tries again with `since`. */
+export const CLOSE_CATCH_UP_FAILED = 1011;
+/** §11.1: catch-up buffers are capped; past this the socket is dropped and reconnects. */
+export const MAX_CATCH_UP_BUFFER = 500;
+/** While backfilling, wait for the socket to drain below this before sending the next page. */
+const BACKFILL_HIGH_WATER_BYTES = 256 * 1024;
+const BACKFILL_DRAIN_TIMEOUT_MS = 10_000;
 
 const PONG = JSON.stringify({ type: "pong" } satisfies ServerMessage);
 const CHANNEL_PREFIX = keys.matchChannel("");
@@ -34,6 +42,12 @@ export interface Connection {
   lastSentSeq: number;
   lastSeenAt: number;
   nextPingAt: number;
+  /**
+   * §7 catch-up. "catching_up": live messages are kept in `buffer` while old balls are sent;
+   * "live": live messages are sent straight away.
+   */
+  phase: "catching_up" | "live";
+  buffer: Array<{ data: string; seq: number | null }>;
 }
 
 interface Room {
@@ -50,6 +64,8 @@ export interface HubOptions {
   /** A dedicated connection: it is switched into subscriber mode. */
   subscriber: Redis;
   findMatch: (matchId: string) => Promise<MatchDoc | null>;
+  /** Stored balls with seq > since, ascending, as ball JSON, in pages (Redis cache or MongoDB). */
+  ballPages: (match: MatchDoc, since: number) => AsyncIterable<string[]>;
   /** Returns the user id for a valid token, else null (the token is optional, §7). */
   identify: (token: string) => string | null;
   isShuttingDown: () => boolean;
@@ -226,7 +242,11 @@ export class Hub {
       lastSeenAt: now,
       // The first ping lands anywhere in the next 30s, so pings never all fire together.
       nextPingAt: now + Math.random() * PING_EVERY_MS,
+      phase: "catching_up",
+      buffer: [],
     };
+    // Step 1 (subscribe first): this copy is already subscribed to match:<id>, and from now on
+    // every live message for this match reaches this connection's buffer.
     room.connections.add(connection);
 
     socket.on("pong", () => {
@@ -244,17 +264,72 @@ export class Hub {
     });
     socket.on("close", () => {
       room.connections.delete(connection);
+      connection.buffer = [];
       this.reserved -= 1;
       if (!this.stopping) this.leaveIfEmpty(match._id);
     });
 
-    const status: ServerMessage = {
-      type: "status",
-      status: match.status,
-      cycle: match.cycle,
-      innings: match.currentInnings,
-    };
-    socket.send(JSON.stringify(status));
+    void this.catchUp(connection);
+  }
+
+  /**
+   * §7 "Reconnect + catch-up", steps 2–4. Step 1 (subscribe, buffer) happened in onOpen. Because
+   * the match is read again only after the connection buffers live messages, every ball is either
+   * in the backfill or in the buffer (or both: duplicates are skipped by `lastSentSeq`).
+   */
+  private async catchUp(connection: Connection): Promise<void> {
+    const { socket } = connection;
+    try {
+      const match = await this.options.findMatch(connection.matchId);
+      if (!match) throw new Error("match disappeared during catch-up");
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const status: ServerMessage = {
+        type: "status",
+        status: match.status,
+        cycle: match.cycle,
+        innings: match.currentInnings,
+      };
+      socket.send(JSON.stringify(status));
+
+      // Step 2: backfill balls with seq > since from the Redis cache, or MongoDB in pages of 500.
+      for await (const page of this.options.ballPages(match, connection.lastSentSeq)) {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        for (const json of page) {
+          const seq = seqOf(json);
+          if (seq <= connection.lastSentSeq) continue;
+          socket.send(json);
+          connection.lastSentSeq = seq;
+        }
+        await this.drained(socket);
+      }
+
+      // Step 3: flush the buffer, skipping balls already sent. Step 4: go live. Both happen in
+      // one synchronous run, so no live message can slip in between.
+      if (socket.readyState !== WebSocket.OPEN) return;
+      for (const { data, seq } of connection.buffer) {
+        if (seq !== null && seq <= connection.lastSentSeq) continue;
+        socket.send(data);
+        if (seq !== null) connection.lastSentSeq = seq;
+      }
+      connection.buffer = [];
+      connection.phase = "live";
+    } catch (error) {
+      logger.warn({ err: error, matchId: connection.matchId }, "websocket catch-up failed");
+      socket.close(CLOSE_CATCH_UP_FAILED, "catch-up failed, please reconnect");
+    }
+  }
+
+  /** Waits until a backfilling socket has sent most of what is queued (a slow phone). */
+  private async drained(socket: WebSocket): Promise<void> {
+    const deadline = this.now() + BACKFILL_DRAIN_TIMEOUT_MS;
+    while (socket.bufferedAmount > BACKFILL_HIGH_WATER_BYTES) {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (this.now() > deadline) {
+        socket.terminate();
+        throw new Error("socket too slow to catch up");
+      }
+      await sleep(20);
+    }
   }
 
   private onClientMessage(connection: Connection, data: RawData, isBinary: boolean): void {
@@ -283,7 +358,13 @@ export class Hub {
       .then(() =>
         fanout(room.connections, message, {
           socketOf: (connection) => connection.socket,
-          accept: seq === null ? undefined : (connection) => seq > connection.lastSentSeq,
+          accept: (connection) => {
+            if (connection.phase === "catching_up") {
+              this.bufferForCatchUp(connection, message, seq);
+              return false;
+            }
+            return seq === null || seq > connection.lastSentSeq;
+          },
           sent:
             seq === null
               ? undefined
@@ -295,6 +376,16 @@ export class Hub {
         }),
       )
       .catch((error: unknown) => logger.error({ err: error }, "fan-out failed"));
+  }
+
+  private bufferForCatchUp(connection: Connection, data: string, seq: number | null): void {
+    if (connection.buffer.length >= MAX_CATCH_UP_BUFFER) {
+      logger.info({ matchId: connection.matchId }, "catch-up buffer full, dropping the socket");
+      connection.buffer = [];
+      connection.socket.terminate();
+      return;
+    }
+    connection.buffer.push({ data, seq });
   }
 
   /** Every 5s: drop sockets silent for 60s, and ping the ones whose turn it is. */

@@ -162,29 +162,59 @@ export async function warmCache(match: MatchDoc): Promise<void> {
   if (await cacheIsEmpty(match._id)) await rebuildCache(match);
 }
 
-const MONGO_PAGE_SIZE = 500;
+/** §7 catch-up: MongoDB is read in pages of 500 balls. */
+export const BALL_PAGE_SIZE = 500;
+
+export type BallSource = "cache" | "mongo";
 
 /**
- * Every ball with seq > since, ascending, as ball-message JSON strings. From the Redis cache
- * when it covers `since`, otherwise from MongoDB in pages of 500.
+ * Every ball with seq > since, ascending, as ball-message JSON strings, one page (≤ 500) at a
+ * time. From the Redis recent-balls cache when it covers `since` and reaches `match.lastSeq`,
+ * otherwise from MongoDB with keyset paging (`seq > last seq of the previous page`).
+ * `onSource` says which one answered (for logs and tests).
  */
-export async function getBallJsonsSince(match: MatchDoc, since: number): Promise<string[]> {
+export async function* ballPagesSince(
+  match: MatchDoc,
+  since: number,
+  onSource?: (source: BallSource) => void,
+): AsyncGenerator<string[]> {
+  let cached: string[] | null = null;
   try {
-    const cached = await readCacheSince(match._id, since, match.lastSeq);
-    if (cached) return cached;
+    cached = await readCacheSince(match._id, since, match.lastSeq);
   } catch (error) {
     logger.warn(
       { err: error, matchId: match._id },
       "recent-balls cache unavailable, using MongoDB",
     );
   }
+  if (cached) {
+    onSource?.("cache");
+    for (let start = 0; start < cached.length; start += BALL_PAGE_SIZE) {
+      yield cached.slice(start, start + BALL_PAGE_SIZE);
+    }
+    return;
+  }
+
+  onSource?.("mongo");
   const names = playerNames(match);
-  const cursor = ballsCollection()
-    .find({ matchId: match._id, seq: { $gt: since } })
-    .sort({ seq: 1 })
-    .batchSize(MONGO_PAGE_SIZE);
+  let after = since;
+  for (;;) {
+    const docs = await ballsCollection()
+      .find({ matchId: match._id, seq: { $gt: after } })
+      .sort({ seq: 1 })
+      .limit(BALL_PAGE_SIZE)
+      .toArray();
+    if (docs.length === 0) return;
+    yield docs.map((doc) => JSON.stringify(toBallMessage(doc, names)));
+    if (docs.length < BALL_PAGE_SIZE) return;
+    after = docs.at(-1)!.seq;
+  }
+}
+
+/** Every ball with seq > since, ascending, as JSON strings (for `GET /balls?since=`). */
+export async function getBallJsonsSince(match: MatchDoc, since: number): Promise<string[]> {
   const jsons: string[] = [];
-  for await (const doc of cursor) jsons.push(JSON.stringify(toBallMessage(doc, names)));
+  for await (const page of ballPagesSince(match, since)) jsons.push(...page);
   return jsons;
 }
 

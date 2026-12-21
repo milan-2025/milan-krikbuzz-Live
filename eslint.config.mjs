@@ -26,7 +26,7 @@ const config = [
     },
   },
   {
-    ignores: [".next/**", ".next-test/**", "dist/**", "node_modules/**", "next-env.d.ts"],
+    ignores: [".next/**", ".next-*/**", "dist/**", "node_modules/**", "next-env.d.ts"],
   },
 ];
 

@@ -1,5 +1,6 @@
 .next
-.next-test
+.next-*
 dist
 pnpm-lock.yaml
 docs/
+tsconfig.json

@@ -4,7 +4,10 @@ import type { BallMessage, Delivery, NewDelivery } from "@/shared/types";
 import { keys } from "@/server/lib/keys";
 import { getRedis } from "@/server/lib/redis";
 import {
+  ballPagesSince,
   ballsCollection,
+  rebuildCache,
+  type BallSource,
   getBallJsonsSince,
   getScoreboard,
   recordBall,
@@ -147,6 +150,44 @@ describe("getBallJsonsSince (cache size 5 in these tests)", () => {
     await record(matchId, "1 2");
     await getRedis().del(keys.recentBalls(matchId));
     expect(seqs(await getBallJsonsSince(await current(matchId), 0))).toEqual([1, 2]);
+  });
+});
+
+describe("ballPagesSince (catch-up backfill)", () => {
+  async function pages(matchId: string, since: number) {
+    let source: BallSource | undefined;
+    const out: number[][] = [];
+    for await (const page of ballPagesSince(await current(matchId), since, (s) => (source = s))) {
+      out.push(seqs(page));
+    }
+    return { source, sizes: out.map((page) => page.length), seqs: out.flat() };
+  }
+
+  it("pages MongoDB 500 balls at a time when the cache cannot answer", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1");
+    // 1,199 more stored balls, cloned straight into MongoDB (recordBall would take minutes).
+    const { _id, ...first } = (await ballsCollection().findOne({ matchId }))!;
+    void _id;
+    await ballsCollection().insertMany(
+      Array.from({ length: 1199 }, (_, i) => ({ ...first, seq: i + 2 })),
+    );
+    await matchesCollection().updateOne({ _id: matchId }, { $set: { lastSeq: 1200 } });
+
+    const all = await pages(matchId, 0);
+    expect(all.source).toBe("mongo");
+    expect(all.sizes).toEqual([500, 500, 200]);
+    expect(all.seqs).toEqual(Array.from({ length: 1200 }, (_, i) => i + 1));
+
+    expect(await pages(matchId, 700)).toMatchObject({ source: "mongo", sizes: [500] });
+    expect(await pages(matchId, 1200)).toEqual({ source: "cache", sizes: [], seqs: [] });
+
+    await rebuildCache(await current(matchId)); // the last 5 balls
+    expect(await pages(matchId, 1197)).toEqual({
+      source: "cache",
+      sizes: [3],
+      seqs: [1198, 1199, 1200],
+    });
   });
 });
 

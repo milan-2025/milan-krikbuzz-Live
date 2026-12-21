@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["dom", "dom.iterable", "ES2023"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "ES2023"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
@@ -21,7 +25,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   },
   "include": [
@@ -30,9 +36,24 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
+    ".next/dev/dev/types/**/*.ts",
     ".next-test/types/**/*.ts",
     ".next-test/dev/types/**/*.ts",
-    ".next-test/dev/dev/types/**/*.ts"
+    ".next-test/dev/dev/types/**/*.ts",
+    ".next-test-b/types/**/*.ts",
+    ".next-test-b/dev/types/**/*.ts",
+    ".next-test-b/dev/dev/types/**/*.ts",
+    ".next-scale-a/types/**/*.ts",
+    ".next-scale-a/dev/types/**/*.ts",
+    ".next-scale-a/dev/dev/types/**/*.ts",
+    ".next-scale-b/types/**/*.ts",
+    ".next-scale-b/dev/types/**/*.ts",
+    ".next-scale-b/dev/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next", ".next-test", "dist"]
+  "exclude": [
+    "node_modules",
+    ".next",
+    ".next-*",
+    "dist"
+  ]
 }
