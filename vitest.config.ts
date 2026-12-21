@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { INTEGRATION_ENV } from "./test/support/integration-env";
+import { INTEGRATION_ENV } from "./test/support/integration-env.ts";
 
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
 

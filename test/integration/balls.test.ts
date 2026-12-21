@@ -1,45 +1,25 @@
-import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AWAY, HOME, playScript } from "@/shared/__fixtures__/innings";
 import type { BallMessage, Delivery, NewDelivery } from "@/shared/types";
-import { ensureIndexes } from "@/server/lib/indexes";
 import { keys } from "@/server/lib/keys";
-import { closeMongo, connectMongo } from "@/server/lib/mongo";
-import { closeRedis, connectRedis, getRedis } from "@/server/lib/redis";
+import { getRedis } from "@/server/lib/redis";
 import {
   ballsCollection,
   getBallJsonsSince,
   getScoreboard,
   recordBall,
 } from "@/server/services/balls";
-import { getMatch, matchesCollection, type MatchDoc } from "@/server/services/matches";
+import { matchesCollection } from "@/server/services/matches";
+import {
+  createMatch as createSharedMatch,
+  currentMatch,
+  connectIntegrationServices,
+} from "../support/integration-helpers";
 
-beforeAll(async () => {
-  await Promise.all([connectMongo(), connectRedis()]);
-  await ensureIndexes();
-});
+connectIntegrationServices();
 
-afterAll(async () => {
-  await Promise.all([closeMongo(), closeRedis()]);
-});
-
-async function createMatch(): Promise<string> {
-  const id = `it-${randomUUID().slice(0, 8)}`;
-  await matchesCollection().insertOne({
-    _id: id,
-    title: "Test match",
-    teamA: HOME,
-    teamB: AWAY,
-    format: "T20",
-    oversPerInnings: 20,
-    status: "live",
-    cycle: 1,
-    currentInnings: 1,
-    lastSeq: 0,
-    createdAt: new Date(),
-  });
-  return id;
-}
+const createMatch = () => createSharedMatch(HOME, AWAY);
+const current = currentMatch;
 
 function deliveries(script: string, cycle = 1): NewDelivery[] {
   // Same rule as the match: team A bats first in odd cycles, team B in even ones.
@@ -59,12 +39,6 @@ async function record(matchId: string, script: string, cycle = 1): Promise<BallM
   for (const delivery of deliveries(script, cycle))
     out.push((await recordBall(matchId, delivery)).message);
   return out;
-}
-
-async function current(matchId: string): Promise<MatchDoc> {
-  const match = await getMatch(matchId);
-  if (!match) throw new Error("match missing");
-  return match;
 }
 
 const seqs = (jsons: string[]) => jsons.map((json) => (JSON.parse(json) as BallMessage).seq);

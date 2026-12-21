@@ -5,9 +5,10 @@ import { ConfigError, loadConfig } from "./src/server/lib/config";
 import { ensureIndexes } from "./src/server/lib/indexes";
 import { logger } from "./src/server/lib/logger";
 import { closeMongo, connectMongo } from "./src/server/lib/mongo";
-import { closeRedis, connectRedis } from "./src/server/lib/redis";
+import { closeRedis, connectRedis, getRedis } from "./src/server/lib/redis";
 import { refreshScoreboard, warmCache } from "./src/server/services/balls";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
+import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 
 const INTERNAL_ERROR_BODY = JSON.stringify({
@@ -58,6 +59,17 @@ async function main(): Promise<void> {
   });
 
   installProcessHandlers(server);
+
+  // 5. Leader election: the simulator (and later the after-ball jobs) run only on the leader.
+  if (config.SIM_ENABLED) {
+    const simulator = new SimRunner({
+      redis: getRedis(),
+      matchId: DEMO_MATCH_ID,
+      instanceId: config.INSTANCE_ID,
+    });
+    simulator.start();
+    onShutdown("stop simulator", () => simulator.stop());
+  }
 
   server.listen(config.PORT, config.HOST, () => {
     logger.info(

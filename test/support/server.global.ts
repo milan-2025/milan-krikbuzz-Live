@@ -14,7 +14,11 @@ const TEST_DEFAULTS = {
     process.env.TEST_MONGODB_URI ?? "mongodb://localhost:27018/krikbuzz_test?replicaSet=rs0",
   REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://:krikbuzz-dev@localhost:6379/1",
   JWT_SECRET: "test-secret-that-is-at-least-32-characters-long",
-  ADMIN_EMAILS: "admin@test.local",
+  ADMIN_EMAILS: "admin@test.local,sim-admin@test.local",
+  // The real simulator runs, seeded, so tests see live balls exactly as production does.
+  SIM_ENABLED: "true",
+  SIM_SEED: "contract-tests",
+  SIM_BALL_INTERVAL_MS: "2500",
 };
 
 let child: ChildProcess | undefined;

@@ -59,3 +59,29 @@ export function uniqueIp(): string {
   const n = () => Math.floor(Math.random() * 254) + 1;
   return `10.${n()}.${n()}.${n()}`;
 }
+
+/**
+ * Signs in as an ADMIN_EMAILS account of the test server (creating it on first use). It is not
+ * admin@test.local, which the auth tests sign up themselves and expect to be new.
+ */
+export async function adminToken(): Promise<string> {
+  const credentials = { email: "sim-admin@test.local", password: "secret123", name: "Admin" };
+  const signup = await postJson<{ token?: string }>("/api/auth/signup", credentials, {
+    ip: uniqueIp(),
+  });
+  if (signup.status === 201 && signup.body.token) return signup.body.token;
+  const login = await postJson<{ token: string }>("/api/auth/login", credentials, {
+    ip: uniqueIp(),
+  });
+  if (login.status !== 200) throw new Error(`admin login failed: ${login.status}`);
+  return login.body.token;
+}
+
+export async function fanToken(): Promise<string> {
+  const { body } = await postJson<{ token: string }>(
+    "/api/auth/signup",
+    { email: uniqueEmail(), password: "secret123", name: "Fan" },
+    { ip: uniqueIp() },
+  );
+  return body.token;
+}
