@@ -2,6 +2,7 @@ import "./src/server/lib/load-env";
 import { createServer } from "node:http";
 import next from "next";
 import { ConfigError, loadConfig } from "./src/server/lib/config";
+import { ensureIndexes } from "./src/server/lib/indexes";
 import { logger } from "./src/server/lib/logger";
 import { closeMongo, connectMongo } from "./src/server/lib/mongo";
 import { closeRedis, connectRedis } from "./src/server/lib/redis";
@@ -23,7 +24,10 @@ async function main(): Promise<void> {
   onShutdown("close redis", closeRedis);
   logger.info("connected to mongo and redis");
 
-  // 3. Prepare Next.js and create the HTTP server.
+  // 3. Create indexes (idempotent).
+  await ensureIndexes();
+
+  // 4. Prepare Next.js and create the HTTP server.
   const app = next({ dev, hostname: config.HOST, port: config.PORT });
   await app.prepare();
   const handleRequest = app.getRequestHandler();

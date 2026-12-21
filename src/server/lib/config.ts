@@ -38,6 +38,8 @@ const envSchema = z.object({
 
   JWT_SECRET: z.string().min(32, "must be at least 32 characters"),
   ADMIN_EMAILS: emailList,
+  /** Sign-up and login attempts per IP per minute (§8 M1). */
+  AUTH_RATE_LIMIT_PER_MIN: int(10),
 
   AI_PROVIDER: z.enum(["groq", "gemini", "openrouter"]).default("groq"),
   AI_API_KEY: optionalText,

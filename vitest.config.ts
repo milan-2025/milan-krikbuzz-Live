@@ -12,6 +12,7 @@ export default defineConfig({
         test: {
           name: "unit",
           env: { LOG_LEVEL: "silent" },
+          setupFiles: ["test/support/unit-env.ts"],
           include: ["src/**/*.test.ts", "test/unit/**/*.test.ts"],
           environment: "node",
         },

@@ -1,5 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { Redis } from "ioredis";
+import { MongoClient } from "mongodb";
 import type { TestProject } from "vitest/node";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -38,6 +40,26 @@ async function waitForHealth(baseUrl: string, deadline: number): Promise<void> {
   throw new Error(`Test server did not become healthy: ${String(lastError)}`);
 }
 
+/** Every local run starts from an empty test database and test Redis DB. */
+async function resetTestData(): Promise<void> {
+  const mongo = new MongoClient(TEST_DEFAULTS.MONGODB_URI, { serverSelectionTimeoutMS: 5_000 });
+  const redis = new Redis(TEST_DEFAULTS.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+  try {
+    await mongo.connect();
+    await mongo.db().dropDatabase();
+    await redis.connect();
+    await redis.flushdb();
+  } catch (error) {
+    throw new Error(
+      `Could not reset test data (${String(error)}). Start Docker Desktop, then: ` +
+        "docker compose -f docker-compose.dev.yml up -d --wait",
+    );
+  } finally {
+    await mongo.close();
+    redis.disconnect();
+  }
+}
+
 function stopServer(): void {
   if (!child?.pid || child.exitCode !== null) return;
   if (process.platform === "win32") {
@@ -57,6 +79,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
   project.provide("baseUrl", baseUrl);
 
   if (!external) {
+    await resetTestData();
     child = spawn(
       process.execPath,
       [fileURLToPath(new URL("../../node_modules/tsx/dist/cli.mjs", import.meta.url)), "server.ts"],
