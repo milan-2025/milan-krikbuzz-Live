@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AWAY, HOME, playScript } from "@/shared/__fixtures__/innings";
-import type { BallMessage, Delivery } from "@/shared/types";
+import type { BallMessage, Delivery, NewDelivery } from "@/shared/types";
 import { ensureIndexes } from "@/server/lib/indexes";
 import { keys } from "@/server/lib/keys";
 import { closeMongo, connectMongo } from "@/server/lib/mongo";
@@ -11,7 +11,6 @@ import {
   getBallJsonsSince,
   getScoreboard,
   recordBall,
-  type NewDelivery,
 } from "@/server/services/balls";
 import { getMatch, matchesCollection, type MatchDoc } from "@/server/services/matches";
 

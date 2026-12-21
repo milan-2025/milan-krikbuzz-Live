@@ -70,6 +70,9 @@ export interface Delivery {
   createdAt: string;
 }
 
+/** A delivery as the simulator decides it, before it is stored (no matchId, seq or time yet). */
+export type NewDelivery = Omit<Delivery, "matchId" | "seq" | "createdAt">;
+
 /** The small score snapshot carried on every ball message (§6). */
 export interface ScoreSnapshot {
   runs: number;

@@ -1,6 +1,6 @@
 import type { Collection, ObjectId } from "mongodb";
 import { computeScoreboard, toSnapshot, type Scoreboard } from "@/shared/scoreboard";
-import type { BallMessage, Delivery, ScoreSnapshot } from "@/shared/types";
+import type { BallMessage, Delivery, NewDelivery, ScoreSnapshot } from "@/shared/types";
 import { getConfig } from "@/server/lib/config";
 import { AppError } from "@/server/lib/errors";
 import { keys } from "@/server/lib/keys";
@@ -19,9 +19,6 @@ export interface BallDoc extends Omit<Delivery, "createdAt"> {
   createdAt: Date;
   scoreboard: ScoreSnapshot;
 }
-
-/** What the simulator (or the admin simulate route) decides about a delivery. */
-export type NewDelivery = Omit<Delivery, "matchId" | "seq" | "createdAt">;
 
 export function ballsCollection(): Collection<BallDoc> {
   return getDb().collection<BallDoc>("balls");
