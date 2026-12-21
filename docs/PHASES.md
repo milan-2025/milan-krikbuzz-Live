@@ -11,7 +11,7 @@ correctness-critical algorithm).
 |---|---|---|---|
 | 1 ✅ | **Skeleton** [§13.1]: Next.js + custom `server.ts`, TS strict, ESLint/Prettier, Vitest, `errors.ts` + route wrapper, `GET /api/health` | M | `pnpm dev` → open `/` and `/api/health` |
 | 2 ✅ | **Infra** [§13.1]: `docker-compose.dev.yml` (Mongo `rs0` on :27018 + Redis), zod env validation, `.env.example`, pino logger, `globalThis` Mongo/Redis singletons, boot order, `/api/health/deep`, process handlers, graceful shutdown (503) | M | `docker compose up`, `/api/health/deep`, Ctrl+C shutdown log |
-| 3 | **Shared logic I** [§13.2]: types, zod schemas, overs helpers, bucket + scoring (10/3/0) | M | `pnpm test` |
+| 3 ✅ | **Shared logic I** [§13.2]: types, zod schemas, overs helpers, bucket + scoring (10/3/0) | M | `pnpm test` |
 | 4 | **Shared logic II** [§13.2]: `computeScoreboard` + edge-case tests (wides, no-balls, byes, wickets on extras, all-out, chase) | H | `pnpm test` |
 | 5 | **Auth** [§13.3]: users, signup/login, bcrypt, JWT, `requireUser`/`requireRole`, `ADMIN_EMAILS`, login rate limit, `seed-admin` | M | curl signup/login; contract tests |
 | 6 | **Matches + balls store** [§13.4]: demo match seed (fictional teams), atomic `seq`, Redis recent-balls + scoreboard cache, `GET /matches`, `/matches/:id`, `/balls?since` | M | curl the three endpoints |

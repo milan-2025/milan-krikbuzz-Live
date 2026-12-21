@@ -21,7 +21,10 @@ async function waitForHealth(baseUrl: string, deadline: number): Promise<void> {
   let lastError: unknown;
   while (Date.now() < deadline) {
     if (child && child.exitCode !== null) {
-      throw new Error(`Test server exited early with code ${child.exitCode}`);
+      throw new Error(
+        `Test server exited early with code ${child.exitCode}. Are MongoDB and Redis running? ` +
+          "Start Docker Desktop, then: docker compose -f docker-compose.dev.yml up -d --wait",
+      );
     }
     try {
       const res = await fetch(`${baseUrl}/api/health`);
