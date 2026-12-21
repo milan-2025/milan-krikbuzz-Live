@@ -1,5 +1,6 @@
 import type { Scoreboard } from "@/shared/scoreboard";
-import type { BallMessage, MatchStatus, PublicMatch, Team } from "@/shared/types";
+import type { LoginInput, SignupInput } from "@/shared/schemas";
+import type { AuthResponse, BallMessage, MatchStatus, PublicMatch, Team } from "@/shared/types";
 
 /** Every request gives up after this long, so the UI can show "Try again" (§10 States). */
 export const API_TIMEOUT_MS = 8_000;
@@ -47,6 +48,8 @@ export interface ApiClient {
     options?: RequestOptions,
   ): Promise<{ match: PublicMatch; scoreboard: Scoreboard }>;
   ballsSince(id: string, since: number, options?: RequestOptions): Promise<BallMessage[]>;
+  signup(input: SignupInput, options?: RequestOptions): Promise<AuthResponse>;
+  login(input: LoginInput, options?: RequestOptions): Promise<AuthResponse>;
   request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T>;
 }
 
@@ -117,6 +120,8 @@ export function createApiClient({
           options,
         )
       ).balls,
+    signup: (input, options) => request("POST", "/api/auth/signup", input, options),
+    login: (input, options) => request("POST", "/api/auth/login", input, options),
   };
 }
 

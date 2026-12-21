@@ -110,3 +110,27 @@ describe("match centre on desktop + the theme toggle (Phase 14)", () => {
     expect(html).not.toMatch(/<html[^>]*data-theme="dark"/);
   });
 });
+
+describe("GET /login (Phase 15)", () => {
+  it(
+    "shows the sign-in form with labelled fields and no role choice",
+    async () => {
+      const { status, html } = await page("/login");
+      expect(status).toBe(200);
+      const visible = text(html);
+      for (const label of ["Welcome back", "Email", "Password", "Sign in", "New here?"]) {
+        expect(visible).toContain(label);
+      }
+      expect(html).toMatch(/autoComplete="current-password"|autocomplete="current-password"/);
+      expect(html).not.toMatch(/name="role"/);
+    },
+    PAGE_TIMEOUT_MS,
+  );
+
+  it("?mode=join shows the create-account form with a clear Join free button", async () => {
+    const visible = text((await page("/login?mode=join")).html);
+    for (const label of ["Join Krikbuzz Live, free", "Your name", "Join free"]) {
+      expect(visible).toContain(label);
+    }
+  });
+});

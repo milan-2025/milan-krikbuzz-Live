@@ -17,6 +17,20 @@ export type MatchStatus = "upcoming" | "live" | "innings_break" | "completed";
 
 export type UserRole = "fan" | "admin";
 
+/** The user as the API returns it (§6). Never includes the password hash. */
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
+/** `POST /api/auth/signup` and `/login` → `{ token, user }` (§6). */
+export interface AuthResponse {
+  token: string;
+  user: PublicUser;
+}
+
 export interface Player {
   id: string;
   name: string;

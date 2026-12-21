@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "./ThemeToggle";
+import { AccountButton } from "./auth/AccountButton";
 
 /**
  * The app header on every page: the Krikbuzz mark + name on the left (a link home), the
@@ -22,7 +23,7 @@ export function AppHeader({ action, sticky = true }: { action?: ReactNode; stick
         </Link>
         <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />
-          {action ?? <SignInLink />}
+          {action ?? <AccountButton />}
         </div>
       </div>
     </header>
@@ -38,14 +39,5 @@ function LogoMark() {
     >
       K
     </span>
-  );
-}
-
-/** Watching needs no login (§10); this is for predicting, chatting and asking. */
-function SignInLink() {
-  return (
-    <Link href="/login" className="btn btn-secondary text-sm">
-      Sign in
-    </Link>
   );
 }

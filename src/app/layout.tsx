@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { THEME_BOOT_SCRIPT } from "@/client/theme-script";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 import "./globals.css";
 
 // One self-hosted font (§10 Performance): Inter, variable weight, Latin subset.
@@ -31,7 +32,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

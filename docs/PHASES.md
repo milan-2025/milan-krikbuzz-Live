@@ -23,7 +23,7 @@ correctness-critical algorithm).
 | 12 ✅ | **Home page** [§13.6]: live match card, upcoming empty state, "During a match you can" | M | open `/` on phone width and desktop |
 | 13 ✅ | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
 | 14 ✅ | **Match centre (desktop) + theme toggle** [§13.6]: ≥1024px layout, scorecard, side-panel slots, dark toggle | M | resize browser; toggle theme |
-| 15 | **Auth UI** [§13.3/6]: create account / sign in sheet, errors inline, token storage, "sign in when needed" | M | sign up, sign in, wrong password, duplicate email |
+| 15 ✅ | **Auth UI** [§13.3/6]: create account / sign in sheet, errors inline, token storage, "sign in when needed" | M | sign up, sign in, wrong password, duplicate email |
 | 16 | **Predictions server** [§13.7]: Lua lock+HSETNX, `POST /predictions` (201/409/423/400), 1s Mongo flusher, `predictions` WS messages | H | contract tests; curl a prediction |
 | 17 | **Scoring + leaderboard** [§13.7]: idempotent over scoring, `ZINCRBY`, ties, `scores` persistence, `GET /leaderboard`, throttled WS broadcast | H | predict, wait an over, see points |
 | 18 | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |

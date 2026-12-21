@@ -1,5 +1,5 @@
 import { MongoServerError, ObjectId, type Collection } from "mongodb";
-import type { UserRole } from "@/shared/types";
+import type { PublicUser, UserRole } from "@/shared/types";
 import { getConfig } from "@/server/lib/config";
 import { AppError } from "@/server/lib/errors";
 import { getDb } from "@/server/lib/mongo";
@@ -14,13 +14,7 @@ export interface UserDoc {
   createdAt: Date;
 }
 
-/** The user as the API returns it (§6). Never includes the password hash. */
-export interface PublicUser {
-  id: string;
-  email: string;
-  name: string;
-  role: UserRole;
-}
+export type { PublicUser } from "@/shared/types";
 
 export function usersCollection(): Collection<UserDoc> {
   return getDb().collection<UserDoc>("users");

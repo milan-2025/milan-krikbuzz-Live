@@ -1,10 +1,36 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useAuth } from "../auth/AuthProvider";
 
 /**
  * The Predict + Leaderboard, Chat and Ask AI sections. On phones each one is a tab; on desktop
  * (≥ 1024px) Predict + Leaderboard and Chat sit beside the feed (§10). Their phases fill them in;
- * until then each says plainly what is coming.
+ * until then each says plainly what is coming. Watching needs no account; these ask for one
+ * only when the fan wants to take part (§10 Onboarding).
  */
+
+/** Signed out: a "Join free" button that opens the sheet. Signed in: who they are. */
+function JoinToTakePart({ action, reason }: { action: string; reason: string }) {
+  const { session, requireSignIn } = useAuth();
+  if (session === undefined) return null;
+  if (session) {
+    return (
+      <p className="mt-3 text-sm font-semibold">
+        You&apos;re in, {session.user.name}! It opens here very soon.
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => requireSignIn({ reason })}
+      className="btn btn-primary mt-4 w-full"
+    >
+      {action}
+    </button>
+  );
+}
 
 function Panel({ label, title, children }: { label: string; title: string; children: ReactNode }) {
   return (
@@ -36,6 +62,10 @@ export function PredictPanel() {
           ))}
         </ul>
         <p className="mt-3 text-sm font-semibold">Opening very soon!</p>
+        <JoinToTakePart
+          action="Join free to predict"
+          reason="Join free to guess the runs in each over and climb the leaderboard."
+        />
       </Panel>
       <Panel label="Leaderboard" title="Top predictors">
         <Soon>The best guessers of this match show up here, with your own rank pinned.</Soon>
@@ -48,6 +78,10 @@ export function ChatPanel() {
   return (
     <Panel label="Chat" title="Chat with your stand">
       <Soon>Cheer, react and talk cricket with fans in your stand. Opening very soon!</Soon>
+      <JoinToTakePart
+        action="Join free to chat"
+        reason="Join free to chat with fans in your stand."
+      />
     </Panel>
   );
 }
@@ -59,6 +93,10 @@ export function AskPanel({ onBack }: { onBack?: () => void }) {
         Who&apos;s the top scorer? How many sixes so far? Ask by typing or by voice. Opening very
         soon!
       </Soon>
+      <JoinToTakePart
+        action="Join free to ask"
+        reason="Join free to ask the AI anything about this match."
+      />
       {onBack && (
         <button type="button" onClick={onBack} className="btn btn-secondary mt-4">
           Back to live

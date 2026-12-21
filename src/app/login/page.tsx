@@ -1,19 +1,21 @@
+import { safeNextPath } from "@/client/safe-next";
 import { AppHeader } from "@/components/AppHeader";
+import { LoginScreen } from "./LoginScreen";
 
 export const metadata = { title: "Sign in · Krikbuzz Live" };
 
-export default function LoginPage() {
+/** The sign-in page, for direct links; inside the app the same form opens as a sheet. */
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
   return (
     <>
       <AppHeader action={<span />} />
       <main className="mx-auto max-w-md px-4 py-8">
-        <section className="card p-6">
-          <h1 className="text-2xl font-extrabold tracking-tight">Sign in</h1>
-          <p className="mt-2 text-ink-muted">
-            Watching the score needs no account. Signing in to predict, chat and ask is coming very
-            soon.
-          </p>
-        </section>
+        <LoginScreen next={safeNextPath(params.next)} join={params.mode === "join"} />
       </main>
     </>
   );
