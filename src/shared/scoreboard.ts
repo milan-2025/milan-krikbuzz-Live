@@ -17,6 +17,8 @@ export interface ScoreboardContext {
   battingFirst: Team;
   bowlingFirst: Team;
   oversPerInnings?: number;
+  /** Which cycle to show. Defaults to the latest cycle found in the balls. */
+  cycle?: number;
 }
 
 export type ChipKind = "dot" | "runs" | "four" | "six" | "wicket" | "extra";
@@ -136,14 +138,14 @@ export interface Scoreboard {
   lastSeq: number;
 }
 
-/** Computes the scoreboard for the latest cycle found in `balls` (any order). */
+/** Computes the scoreboard for `context.cycle` (or the latest cycle in `balls`), from balls in any order. */
 export function computeScoreboard(
   balls: readonly Delivery[],
   context: ScoreboardContext,
 ): Scoreboard {
   const maxBalls = (context.oversPerInnings ?? OVERS_PER_INNINGS) * BALLS_PER_OVER;
   const names = playerNames(context);
-  const cycle = balls.reduce((max, ball) => Math.max(max, ball.cycle), 0);
+  const cycle = context.cycle ?? balls.reduce((max, ball) => Math.max(max, ball.cycle), 0);
   const ordered = balls.filter((ball) => ball.cycle === cycle).sort((a, b) => a.seq - b.seq);
 
   const first = ordered.filter((ball) => ball.innings === 1);

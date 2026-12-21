@@ -320,13 +320,17 @@ Team = { name, shortName, players: [{ id, name, role }] }
   totalRuns: number,             // runsBat + extras.runs
   wicket: null | { kind: "bowled"|"caught"|"lbw"|"runout"|"stumped", playerOutId, fielderId? },
   isFour, isSix,
+  scoreboard: { runs, wickets, overs, runRate },  // snapshot after this ball, computed when the
+                                                 // ball is written, so REST/catch-up never recompute it
   createdAt
 }
 ```
 - **Unique index `{ matchId: 1, seq: 1 }`.** Index `{ matchId: 1, cycle: 1, innings: 1, over: 1 }`.
 - **Seq assignment:** `findOneAndUpdate({_id: matchId}, {$inc: {lastSeq: 1}}, {returnDocument: "after"})`
-  then insert the ball. Only the simulator leader (or the admin simulate route, which goes
-  through the same function) writes balls, so there is a single writer per match.
+  then insert the ball, **both in one transaction** (`rs0` makes this possible), so a failed
+  insert can never leave a gap in `seq`. Only the simulator leader (or the admin simulate route,
+  which goes through the same function, `recordBall` in `src/server/services/balls.ts`) writes
+  balls, so there is a single writer per match.
 - Seq keeps increasing across demo cycles. It is **never** reset.
 
 ### `commentary`

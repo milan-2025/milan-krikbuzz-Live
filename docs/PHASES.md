@@ -14,7 +14,7 @@ correctness-critical algorithm).
 | 3 ✅ | **Shared logic I** [§13.2]: types, zod schemas, overs helpers, bucket + scoring (10/3/0) | M | `pnpm test` |
 | 4 ✅ | **Shared logic II** [§13.2]: `computeScoreboard` + edge-case tests (wides, no-balls, byes, wickets on extras, all-out, chase) | H | `pnpm test` |
 | 5 ✅ | **Auth** [§13.3]: users, signup/login, bcrypt, JWT, `requireUser`/`requireRole`, `ADMIN_EMAILS`, login rate limit, `seed-admin` | M | curl signup/login; contract tests |
-| 6 | **Matches + balls store** [§13.4]: demo match seed (fictional teams), atomic `seq`, Redis recent-balls + scoreboard cache, `GET /matches`, `/matches/:id`, `/balls?since` | M | curl the three endpoints |
+| 6 ✅ | **Matches + balls store** [§13.4]: demo match seed (fictional teams), atomic `seq`, Redis recent-balls + scoreboard cache, `GET /matches`, `/matches/:id`, `/balls?since` | M | curl the three endpoints |
 | 7 | **Simulator engine** [§13.4]: seeded RNG, weighted outcomes, T20 rules, strike rotation, bowler rules, innings/cycle change (pure, unit-tested) | H | `pnpm test`; a script prints a whole simulated match |
 | 8 | **Leader lock + sim loop + `/simulate`** [§13.4]: Redis leader lock, over-started key, pause/resume/reset/speed/next | H | balls appear every 2.5s via `/balls`; admin `/simulate` |
 | 9 | **WS hub** [§13.5]: `/ws` upgrade, Redis pub/sub, per-match socket sets, serialize-once chunked fan-out, ping/pong, `status` | M | `wscat` / test page shows live balls |

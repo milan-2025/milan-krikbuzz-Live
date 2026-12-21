@@ -1,0 +1,201 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AWAY, HOME, playScript } from "@/shared/__fixtures__/innings";
+import type { BallMessage, Delivery } from "@/shared/types";
+import { ensureIndexes } from "@/server/lib/indexes";
+import { keys } from "@/server/lib/keys";
+import { closeMongo, connectMongo } from "@/server/lib/mongo";
+import { closeRedis, connectRedis, getRedis } from "@/server/lib/redis";
+import {
+  ballsCollection,
+  getBallJsonsSince,
+  getScoreboard,
+  recordBall,
+  type NewDelivery,
+} from "@/server/services/balls";
+import { getMatch, matchesCollection, type MatchDoc } from "@/server/services/matches";
+
+beforeAll(async () => {
+  await Promise.all([connectMongo(), connectRedis()]);
+  await ensureIndexes();
+});
+
+afterAll(async () => {
+  await Promise.all([closeMongo(), closeRedis()]);
+});
+
+async function createMatch(): Promise<string> {
+  const id = `it-${randomUUID().slice(0, 8)}`;
+  await matchesCollection().insertOne({
+    _id: id,
+    title: "Test match",
+    teamA: HOME,
+    teamB: AWAY,
+    format: "T20",
+    oversPerInnings: 20,
+    status: "live",
+    cycle: 1,
+    currentInnings: 1,
+    lastSeq: 0,
+    createdAt: new Date(),
+  });
+  return id;
+}
+
+function deliveries(script: string, cycle = 1): NewDelivery[] {
+  // Same rule as the match: team A bats first in odd cycles, team B in even ones.
+  const teams =
+    cycle % 2 === 1 ? { batting: HOME, bowling: AWAY } : { batting: AWAY, bowling: HOME };
+  return playScript(script, { cycle, ...teams }).map((d: Delivery) => {
+    const { matchId, seq, createdAt, ...rest } = d;
+    void matchId;
+    void seq;
+    void createdAt;
+    return rest;
+  });
+}
+
+async function record(matchId: string, script: string, cycle = 1): Promise<BallMessage[]> {
+  const out: BallMessage[] = [];
+  for (const delivery of deliveries(script, cycle))
+    out.push((await recordBall(matchId, delivery)).message);
+  return out;
+}
+
+async function current(matchId: string): Promise<MatchDoc> {
+  const match = await getMatch(matchId);
+  if (!match) throw new Error("match missing");
+  return match;
+}
+
+const seqs = (jsons: string[]) => jsons.map((json) => (JSON.parse(json) as BallMessage).seq);
+
+describe("recordBall", () => {
+  it("assigns seq 1, 2, 3 … and returns the §6 ball JSON with a score snapshot", async () => {
+    const matchId = await createMatch();
+    const balls = await record(matchId, "1 4 W");
+    expect(balls.map((b) => b.seq)).toEqual([1, 2, 3]);
+    expect(balls[1]).toEqual({
+      type: "ball",
+      seq: 2,
+      matchId,
+      innings: 1,
+      over: 0,
+      ballInOver: 2,
+      legal: true,
+      batter: { id: "mnk2", name: "M. MNKPlayer2" },
+      bowler: { id: "dhk7", name: "D. DHKPlayer7" },
+      runsBat: 4,
+      extras: { type: null, runs: 0 },
+      totalRuns: 4,
+      wicket: null,
+      isFour: true,
+      isSix: false,
+      scoreboard: { runs: 5, wickets: 0, overs: "0.2", runRate: 15 },
+      createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    });
+    expect(balls[2]?.scoreboard).toEqual({ runs: 5, wickets: 1, overs: "0.3", runRate: 10 });
+    expect((await current(matchId)).lastSeq).toBe(3);
+  });
+
+  it("never leaves a gap or a duplicate, even with 20 writes at once", async () => {
+    const matchId = await createMatch();
+    const many = deliveries(Array(20).fill("1").join(" "));
+    await Promise.all(many.map((delivery) => recordBall(matchId, delivery)));
+    const stored = await ballsCollection().find({ matchId }).sort({ seq: 1 }).toArray();
+    expect(stored.map((b) => b.seq)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+
+  it("refuses an unknown match and writes nothing", async () => {
+    const [delivery] = deliveries("1");
+    await expect(recordBall("no-such-match", delivery as NewDelivery)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    expect(await ballsCollection().countDocuments({ matchId: "no-such-match" })).toBe(0);
+  });
+
+  it("refuses an inconsistent delivery", async () => {
+    const matchId = await createMatch();
+    const [delivery] = deliveries("4");
+    await expect(
+      recordBall(matchId, { ...(delivery as NewDelivery), totalRuns: 6 }),
+    ).rejects.toThrow(/Inconsistent delivery/);
+    expect((await current(matchId)).lastSeq).toBe(0);
+  });
+
+  it("publishes each ball on match:<id>", async () => {
+    const matchId = await createMatch();
+    const subscriber = getRedis().duplicate();
+    const received: string[] = [];
+    subscriber.on("message", (_channel, message) => received.push(message));
+    await subscriber.subscribe(keys.matchChannel(matchId));
+    const [ball] = await record(matchId, "6");
+    await expect.poll(() => received.length).toBe(1);
+    expect(JSON.parse(received[0] as string)).toEqual(ball);
+    await subscriber.quit();
+  });
+});
+
+describe("getBallJsonsSince (cache size 5 in these tests)", () => {
+  it("returns every ball after since, ascending, from cache or MongoDB alike", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1 2 3 0 1 2 4 6");
+    const match = await current(matchId);
+    expect(seqs(await getBallJsonsSince(match, 0))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]); // MongoDB
+    expect(seqs(await getBallJsonsSince(match, 5))).toEqual([6, 7, 8]); // cache
+    expect(seqs(await getBallJsonsSince(match, 3))).toEqual([4, 5, 6, 7, 8]); // cache edge
+    expect(await getBallJsonsSince(match, 8)).toEqual([]);
+    expect(await getBallJsonsSince(match, 99)).toEqual([]);
+  });
+
+  it("the cache holds the last N balls with consecutive seqs", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1 1 1 1 1 1 1");
+    expect(seqs(await getRedis().lrange(keys.recentBalls(matchId), 0, -1))).toEqual([
+      3, 4, 5, 6, 7,
+    ]);
+  });
+
+  it("falls back to MongoDB when the cache has a gap, and heals on the next ball", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1 1 1 1");
+    const key = keys.recentBalls(matchId);
+    const third = await getRedis().lindex(key, 2);
+    await getRedis().lrem(key, 1, third as string);
+
+    expect(seqs(await getBallJsonsSince(await current(matchId), 1))).toEqual([2, 3, 4]);
+
+    await record(matchId, "1");
+    expect(seqs(await getRedis().lrange(key, 0, -1))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("works when the cache is gone entirely", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1 2");
+    await getRedis().del(keys.recentBalls(matchId));
+    expect(seqs(await getBallJsonsSince(await current(matchId), 0))).toEqual([1, 2]);
+  });
+});
+
+describe("getScoreboard", () => {
+  it("matches a fresh computation, and recomputes when the cache is gone", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "1 4 wd 6");
+    const cached = await getScoreboard(await current(matchId));
+    expect(cached).toMatchObject({ runs: 12, overs: "0.3", lastSeq: 4 });
+    await getRedis().del(keys.scoreboard(matchId));
+    expect(await getScoreboard(await current(matchId))).toEqual(cached);
+  });
+
+  it("a new cycle starts from an empty scoreboard, never the old cycle's", async () => {
+    const matchId = await createMatch();
+    await record(matchId, "6 6");
+    await matchesCollection().updateOne({ _id: matchId }, { $set: { cycle: 2 } });
+    const sb = await getScoreboard(await current(matchId));
+    expect(sb).toMatchObject({ cycle: 2, runs: 0, overs: "0.0", battingTeam: "DHK" });
+
+    await record(matchId, "4", 2);
+    const after = await getScoreboard(await current(matchId));
+    expect(after).toMatchObject({ cycle: 2, runs: 4, lastSeq: 3 });
+  });
+});

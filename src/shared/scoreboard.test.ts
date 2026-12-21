@@ -294,3 +294,10 @@ describe("helpers", () => {
     expect(surname("Mehra")).toBe("Mehra");
   });
 });
+
+describe("computeScoreboard: explicit cycle", () => {
+  it("shows an empty new cycle instead of the previous one", () => {
+    const sb = computeScoreboard(playScript("6 6", { cycle: 1 }), { ...context, cycle: 2 });
+    expect(sb).toMatchObject({ cycle: 2, runs: 0, lastSeq: 0 });
+  });
+});

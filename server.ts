@@ -6,6 +6,8 @@ import { ensureIndexes } from "./src/server/lib/indexes";
 import { logger } from "./src/server/lib/logger";
 import { closeMongo, connectMongo } from "./src/server/lib/mongo";
 import { closeRedis, connectRedis } from "./src/server/lib/redis";
+import { refreshScoreboard, warmCache } from "./src/server/services/balls";
+import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 
 const INTERNAL_ERROR_BODY = JSON.stringify({
@@ -24,8 +26,11 @@ async function main(): Promise<void> {
   onShutdown("close redis", closeRedis);
   logger.info("connected to mongo and redis");
 
-  // 3. Create indexes (idempotent).
+  // 3. Create indexes (idempotent), make sure the demo match exists, warm the Redis caches.
   await ensureIndexes();
+  await ensureDemoMatch();
+  const demo = await getMatch(DEMO_MATCH_ID);
+  if (demo) await Promise.all([warmCache(demo), refreshScoreboard(demo)]);
 
   // 4. Prepare Next.js and create the HTTP server.
   const app = next({ dev, hostname: config.HOST, port: config.PORT });

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { INTEGRATION_ENV } from "./test/support/integration-env";
 
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
 
@@ -15,6 +16,18 @@ export default defineConfig({
           setupFiles: ["test/support/unit-env.ts"],
           include: ["src/**/*.test.ts", "test/unit/**/*.test.ts"],
           environment: "node",
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
+          name: "integration",
+          include: ["test/integration/**/*.test.ts"],
+          environment: "node",
+          env: INTEGRATION_ENV,
+          globalSetup: ["test/support/integration.global.ts"],
+          testTimeout: 30_000,
+          fileParallelism: false,
         },
       },
       {

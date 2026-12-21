@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "scoreboard": "tsx scripts/scoreboard.ts",
-    "seed:admin": "tsx scripts/seed-admin.ts"
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "dev:balls": "tsx scripts/dev-balls.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
