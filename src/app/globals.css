@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+/*
+ * Krikbuzz Live design tokens (architecture.md §10: bold, vibrant, night-stadium feel, WCAG AA).
+ * Two themes: light (default) and dark. <html data-theme> is set before first paint by the
+ * script in layout.tsx; it follows the system setting unless the user picked one.
+ * Every "-ink" token is the text colour to use ON its background token.
+ * src/app/tokens.test.ts checks the contrast of each pair in both themes.
+ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f3f5fb;
+  --canvas-glow: rgb(18 183 106 / 0.1);
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #e9edf5;
+  --glass: rgb(255 255 255 / 0.78);
+  --ink: #0b1220;
+  --ink-muted: #475369;
+  --line: #d9dfea;
+
+  /* Actions (buttons, links, focus). */
+  --brand: #087a43;
+  --brand-ink: #ffffff;
+  --brand-text: #066b3a;
+  --focus: #1f6feb;
+
+  /* Meaning: runs, boundaries, wickets, live. */
+  --run: #087f47;
+  --run-ink: #ffffff;
+  --boundary: #f5b400;
+  --boundary-ink: #1c1400;
+  --boundary-text: #8a5a00;
+  --wicket: #d61f3c;
+  --wicket-ink: #ffffff;
+  --wicket-text: #b5122d;
+  --live: #e11d48;
+
+  /* Connection pill. */
+  --ok: #0f9f5c;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --offline: #5b6577;
+
+  /* Score bar: a deep stadium gradient in both themes, with team colours. */
+  --scorebar-from: #0b1e3f;
+  --scorebar-to: #133a68;
+  --scorebar-ink: #ffffff;
+  --scorebar-muted: #c4d2ea;
+  --scorebar-live: #ff5a6e;
+  --team-a: #ff8a3d;
+  --team-b: #4cc3ff;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.08);
+  --shadow-pop: 0 12px 32px rgb(16 24 40 / 0.18);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #060a17;
+  --canvas-glow: rgb(46 230 138 / 0.14);
+  --surface: #0f172b;
+  --surface-raised: #16213b;
+  --surface-sunken: #0a1122;
+  --glass: rgb(15 23 43 / 0.72);
+  --ink: #f2f5fa;
+  --ink-muted: #a6b3c9;
+  --line: rgb(255 255 255 / 0.1);
+
+  --brand: #2ee68a;
+  --brand-ink: #03140b;
+  --brand-text: #4ff0a0;
+  --focus: #7cb4ff;
+
+  --run: #2ee68a;
+  --run-ink: #03140b;
+  --boundary: #ffc83d;
+  --boundary-ink: #1c1400;
+  --boundary-text: #ffd36b;
+  --wicket: #ff4d5e;
+  --wicket-ink: #1f0005;
+  --wicket-text: #ff7b88;
+  --live: #ff4d5e;
+
+  --ok: #2ee68a;
+  --warn: #fbbf24;
+  --warn-soft: rgb(251 191 36 / 0.16);
+  --offline: #8b97ad;
+
+  --scorebar-from: #0d1b3a;
+  --scorebar-to: #1b2f5e;
+  --scorebar-ink: #ffffff;
+  --scorebar-muted: #c4d2ea;
+  --scorebar-live: #ff5a6e;
+  --team-a: #ff9a52;
+  --team-b: #5fd0ff;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 14px 40px rgb(0 0 0 / 0.55);
+}
+
+/* Tailwind utilities that read the tokens: bg-surface, text-ink, border-line, bg-wicket … */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-glass: var(--glass);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-text: var(--brand-text);
+  --color-focus: var(--focus);
+  --color-run: var(--run);
+  --color-run-ink: var(--run-ink);
+  --color-boundary: var(--boundary);
+  --color-boundary-ink: var(--boundary-ink);
+  --color-boundary-text: var(--boundary-text);
+  --color-wicket: var(--wicket);
+  --color-wicket-ink: var(--wicket-ink);
+  --color-wicket-text: var(--wicket-text);
+  --color-live: var(--live);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-offline: var(--offline);
+  --color-scorebar-ink: var(--scorebar-ink);
+  --color-scorebar-muted: var(--scorebar-muted);
+  --color-scorebar-live: var(--scorebar-live);
+  --color-team-a: var(--team-a);
+  --color-team-b: var(--team-b);
+
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  /* Score 40px+ (§10). */
+  --text-score: 2.75rem;
+  --text-score--line-height: 1;
+  --text-score--font-weight: 800;
+
+  --animate-live-pulse: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+@layer base {
+  html {
+    /* Base font 16px+ (§10). */
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    background:
+      radial-gradient(1100px 520px at 50% -12%, var(--canvas-glow), transparent 70%), var(--canvas);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Visible focus rings everywhere (§10 Accessibility). */
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+}
+
+@layer components {
+  /* Glassy panel (§10 "soft shadows / glassy panels"). */
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+  .scorebar {
+    background: linear-gradient(135deg, var(--scorebar-from), var(--scorebar-to));
+    color: var(--scorebar-ink);
+  }
+  /* Tap targets ≥ 48×48px (§10). */
+  .btn {
+    display: inline-flex;
+    min-height: 3rem;
+    min-width: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-control);
+    padding: 0 1.25rem;
+    font-weight: 700;
+    transition:
+      transform 120ms ease,
+      background-color 120ms ease;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    background: var(--brand);
+    color: var(--brand-ink);
+  }
+  .btn-secondary {
+    background: var(--surface-sunken);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+}
+
+/* §10: replace motion with simple colour changes. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

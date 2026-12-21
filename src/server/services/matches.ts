@@ -1,7 +1,7 @@
 import type { Collection } from "mongodb";
 import { OVERS_PER_INNINGS } from "@/shared/overs";
 import type { ScoreboardContext } from "@/shared/scoreboard";
-import type { Innings, MatchStatus, Team } from "@/shared/types";
+import type { Innings, MatchStatus, PublicMatch, Team } from "@/shared/types";
 import { getDb } from "@/server/lib/mongo";
 import { DESERT_HAWKS, MONSOON_KINGS } from "@/server/sim/rosters";
 
@@ -24,18 +24,7 @@ export interface MatchDoc {
   createdAt: Date;
 }
 
-/** The match as the API returns it. */
-export interface PublicMatch {
-  id: string;
-  title: string;
-  teamA: Team;
-  teamB: Team;
-  format: "T20";
-  oversPerInnings: number;
-  status: MatchStatus;
-  cycle: number;
-  currentInnings: Innings;
-}
+export type { PublicMatch } from "@/shared/types";
 
 export function matchesCollection(): Collection<MatchDoc> {
   return getDb().collection<MatchDoc>("matches");

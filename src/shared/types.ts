@@ -29,6 +29,19 @@ export interface Team {
   players: Player[];
 }
 
+/** A match as the API returns it (`GET /api/matches/:id` → `match`). */
+export interface PublicMatch {
+  id: string;
+  title: string;
+  teamA: Team;
+  teamB: Team;
+  format: "T20";
+  oversPerInnings: number;
+  status: MatchStatus;
+  cycle: number;
+  currentInnings: Innings;
+}
+
 export interface Extras {
   type: ExtrasType | null;
   runs: number;

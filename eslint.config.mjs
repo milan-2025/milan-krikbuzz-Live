@@ -26,6 +26,27 @@ const config = [
     },
   },
   {
+    // Browser code: never pull server modules (secrets, DB drivers) into the client bundle.
+    files: ["src/client/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/server/*", "**/server/**"],
+              message: "Browser code must not import server code; use src/shared or the API.",
+            },
+          ],
+          paths: ["mongodb", "ioredis", "pino", "bcrypt", "jsonwebtoken", "ws"].map((name) => ({
+            name,
+            message: "Server-only package in browser code.",
+          })),
+        },
+      ],
+    },
+  },
+  {
     ignores: [".next/**", ".next-*/**", "dist/**", "node_modules/**", "next-env.d.ts"],
   },
 ];

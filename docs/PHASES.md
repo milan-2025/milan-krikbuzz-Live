@@ -19,7 +19,7 @@ correctness-critical algorithm).
 | 8 ✅ | **Leader lock + sim loop + `/simulate`** [§13.4]: Redis leader lock, over-started key, pause/resume/reset/speed/next | H | balls appear every 2.5s via `/balls`; admin `/simulate` |
 | 9 ✅ | **WS hub** [§13.5]: `/ws` upgrade, Redis pub/sub, per-match socket sets, serialize-once chunked fan-out, ping/pong, `status` | M | `pnpm ws:watch` prints live balls |
 | 10 ✅ | **Catch-up + 100k settings** [§13.5]: subscribe→buffer→backfill→flush, Redis cache vs Mongo paging, backpressure, connection caps, accept rate, `dev:scale` cross-copy test | H | reconnect with `since`; ball from copy A reaches copy B |
-| 11 | **Client foundation** [§13.6]: Tailwind + design tokens (light/dark), Inter, app header, API client, WS client (backoff + jitter, `lastSeq`, gap fill) | M | header renders in both themes; unit tests for WS client |
+| 11 ✅ | **Client foundation** [§13.6]: Tailwind + design tokens (light/dark), Inter, app header, API client, WS client (backoff + jitter, `lastSeq`, gap fill) | M | `/dev` preview: header, tokens and live feed in both themes; unit tests for API + WS clients |
 | 12 | **Home page** [§13.6]: live match card, upcoming empty state, "During a match you can" | M | open `/` on phone width and desktop |
 | 13 | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
 | 14 | **Match centre (desktop) + theme toggle** [§13.6]: ≥1024px layout, scorecard, side-panel slots, dark toggle | M | resize browser; toggle theme |

@@ -1,0 +1,47 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+/**
+ * The app header on every page: the Krikbuzz mark + name on the left (a link home), the
+ * account action on the right. Sticky and glassy, so content scrolls under it.
+ */
+export function AppHeader({ action }: { action?: ReactNode }) {
+  return (
+    <header className="glass sticky top-0 z-30 border-b border-line">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+        <Link
+          href="/"
+          className="flex min-h-12 items-center gap-2.5 rounded-xl pr-2"
+          aria-label="Krikbuzz Live, home"
+        >
+          <LogoMark />
+          <span className="text-xl font-extrabold tracking-tight">
+            Krik<span className="text-brand-text">buzz</span>
+          </span>
+        </Link>
+        {action ?? <SignInLink />}
+      </div>
+    </header>
+  );
+}
+
+function LogoMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-9 place-items-center rounded-xl text-lg font-black text-[#03140b] shadow-card"
+      style={{ background: "linear-gradient(135deg, #2ee68a, #ffc83d)" }}
+    >
+      K
+    </span>
+  );
+}
+
+/** Watching needs no login (§10); this is for predicting, chatting and asking. */
+function SignInLink() {
+  return (
+    <Link href="/login" className="btn btn-secondary text-sm">
+      Sign in
+    </Link>
+  );
+}
