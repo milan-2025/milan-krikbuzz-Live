@@ -1,0 +1,79 @@
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import type { TestProject } from "vitest/node";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const TEST_PORT = 3999;
+const STARTUP_TIMEOUT_MS = 150_000;
+
+let child: ChildProcess | undefined;
+
+async function waitForHealth(baseUrl: string, deadline: number): Promise<void> {
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    if (child && child.exitCode !== null) {
+      throw new Error(`Test server exited early with code ${child.exitCode}`);
+    }
+    try {
+      const res = await fetch(`${baseUrl}/api/health`);
+      if (res.ok) return;
+      lastError = new Error(`health returned ${res.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Test server did not become healthy: ${String(lastError)}`);
+}
+
+function stopServer(): void {
+  if (!child?.pid || child.exitCode !== null) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  } else {
+    child.kill("SIGTERM");
+  }
+}
+
+/**
+ * Contract tests run against TEST_BASE_URL when it is set (e.g. a staging or production URL).
+ * Otherwise this starts a real `server.ts` on a private port and stops it afterwards.
+ */
+export default async function setup(project: TestProject): Promise<() => void> {
+  const external = process.env.TEST_BASE_URL;
+  const baseUrl = external ?? `http://127.0.0.1:${TEST_PORT}`;
+  project.provide("baseUrl", baseUrl);
+
+  if (!external) {
+    child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("../../node_modules/tsx/dist/cli.mjs", import.meta.url)), "server.ts"],
+      {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          PORT: String(TEST_PORT),
+          HOST: "127.0.0.1",
+          NEXT_DIST_DIR: ".next-test",
+          LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
+          INSTANCE_ID: "test",
+        },
+        stdio: ["ignore", "inherit", "inherit"],
+      },
+    );
+  }
+
+  try {
+    await waitForHealth(baseUrl, Date.now() + STARTUP_TIMEOUT_MS);
+  } catch (error) {
+    stopServer();
+    throw error;
+  }
+  return stopServer;
+}
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    baseUrl: string;
+  }
+}
