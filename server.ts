@@ -1,15 +1,31 @@
+import "./src/server/lib/load-env";
 import { createServer } from "node:http";
 import next from "next";
+import { ConfigError, loadConfig } from "./src/server/lib/config";
 import { logger } from "./src/server/lib/logger";
+import { closeMongo, connectMongo } from "./src/server/lib/mongo";
+import { closeRedis, connectRedis } from "./src/server/lib/redis";
+import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 
-const dev = process.env.NODE_ENV !== "production";
-const port = Number(process.env.PORT ?? 3000);
-const hostname = process.env.HOST ?? "0.0.0.0";
+const INTERNAL_ERROR_BODY = JSON.stringify({
+  error: { code: "internal_error", message: "Something went wrong. Please try again." },
+});
 
+/** Boot order from architecture.md §4 "Custom server rules". */
 async function main(): Promise<void> {
-  const app = next({ dev, hostname, port });
-  await app.prepare();
+  // 1. Load and validate env. The app refuses to start with missing or bad values.
+  const config = loadConfig();
+  const dev = config.NODE_ENV !== "production";
 
+  // 2. Connect MongoDB and Redis.
+  await Promise.all([connectMongo(), connectRedis()]);
+  onShutdown("close mongo", closeMongo);
+  onShutdown("close redis", closeRedis);
+  logger.info("connected to mongo and redis");
+
+  // 3. Prepare Next.js and create the HTTP server.
+  const app = next({ dev, hostname: config.HOST, port: config.PORT });
+  await app.prepare();
   const handleRequest = app.getRequestHandler();
   const handleUpgrade = app.getUpgradeHandler();
 
@@ -17,13 +33,8 @@ async function main(): Promise<void> {
     handleRequest(req, res).catch((error: unknown) => {
       logger.error({ err: error, url: req.url }, "request failed");
       if (!res.headersSent) {
-        res.statusCode = 500;
-        res.setHeader("Content-Type", "application/json");
-        res.end(
-          JSON.stringify({
-            error: { code: "internal_error", message: "Something went wrong. Please try again." },
-          }),
-        );
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(INTERNAL_ERROR_BODY);
       }
     });
   });
@@ -37,12 +48,22 @@ async function main(): Promise<void> {
     });
   });
 
-  server.listen(port, hostname, () => {
-    logger.info({ port, dev }, `Krikbuzz Live ready on http://localhost:${port}`);
+  installProcessHandlers(server);
+
+  server.listen(config.PORT, config.HOST, () => {
+    logger.info(
+      { port: config.PORT, dev, imageTag: config.IMAGE_TAG },
+      `Krikbuzz Live ready on http://localhost:${config.PORT}`,
+    );
   });
 }
 
-main().catch((error: unknown) => {
-  logger.fatal({ err: error }, "server failed to start");
+main().catch(async (error: unknown) => {
+  if (error instanceof ConfigError) {
+    logger.fatal({ problems: error.problems }, "invalid configuration, refusing to start");
+  } else {
+    logger.fatal({ err: error }, "server failed to start");
+  }
+  await Promise.allSettled([closeMongo(), closeRedis()]);
   process.exit(1);
 });

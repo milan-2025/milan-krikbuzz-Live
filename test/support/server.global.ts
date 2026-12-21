@@ -6,6 +6,15 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TEST_PORT = 3999;
 const STARTUP_TIMEOUT_MS = 150_000;
 
+/** Isolated test database and Redis DB, so tests never touch dev data. Overridable from the shell. */
+const TEST_DEFAULTS = {
+  MONGODB_URI:
+    process.env.TEST_MONGODB_URI ?? "mongodb://localhost:27018/krikbuzz_test?replicaSet=rs0",
+  REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://:krikbuzz-dev@localhost:6379/1",
+  JWT_SECRET: "test-secret-that-is-at-least-32-characters-long",
+  ADMIN_EMAILS: "admin@test.local",
+};
+
 let child: ChildProcess | undefined;
 
 async function waitForHealth(baseUrl: string, deadline: number): Promise<void> {
@@ -57,6 +66,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
           NEXT_DIST_DIR: ".next-test",
           LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
           INSTANCE_ID: "test",
+          ...TEST_DEFAULTS,
         },
         stdio: ["ignore", "inherit", "inherit"],
       },
