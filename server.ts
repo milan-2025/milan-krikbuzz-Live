@@ -5,11 +5,14 @@ import { ConfigError, loadConfig } from "./src/server/lib/config";
 import { ensureIndexes } from "./src/server/lib/indexes";
 import { logger } from "./src/server/lib/logger";
 import { closeMongo, connectMongo } from "./src/server/lib/mongo";
-import { closeRedis, connectRedis, getRedis } from "./src/server/lib/redis";
+import { verifyToken } from "./src/server/lib/auth";
+import { isShuttingDown } from "./src/server/lib/lifecycle";
+import { closeRedis, connectRedis, createRedisConnection, getRedis } from "./src/server/lib/redis";
 import { refreshScoreboard, warmCache } from "./src/server/services/balls";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
 import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
+import { Hub } from "./src/server/ws/hub";
 
 const INTERNAL_ERROR_BODY = JSON.stringify({
   error: { code: "internal_error", message: "Something went wrong. Please try again." },
@@ -49,9 +52,24 @@ async function main(): Promise<void> {
     });
   });
 
-  // The WebSocket hub on /ws is added in a later phase. Every upgrade (e.g. dev hot reload)
-  // goes to Next's own handler.
+  // 5. Attach the WS hub on /ws. Every other upgrade (e.g. dev hot reload) goes to Next.
+  const hub = new Hub({
+    subscriber: createRedisConnection("sub"),
+    findMatch: getMatch,
+    identify: (token) => verifyToken(token)?.id ?? null,
+    isShuttingDown,
+    maxConnections: config.WS_MAX_CONNECTIONS_PER_COPY,
+    acceptRatePerSec: config.WS_ACCEPT_RATE_PER_SEC,
+  });
+  await hub.start();
+  // Registered before the simulator, so on shutdown it runs after the simulator has stopped.
+  onShutdown("close websockets", () => hub.stop());
+
   server.on("upgrade", (req, socket, head) => {
+    if (new URL(req.url ?? "/", "http://localhost").pathname === "/ws") {
+      void hub.handleUpgrade(req, socket, head);
+      return;
+    }
     handleUpgrade(req, socket, head).catch((error: unknown) => {
       logger.error({ err: error, url: req.url }, "upgrade failed");
       socket.destroy();
@@ -60,7 +78,7 @@ async function main(): Promise<void> {
 
   installProcessHandlers(server);
 
-  // 5. Leader election: the simulator (and later the after-ball jobs) run only on the leader.
+  // 6. Leader election: the simulator (and later the after-ball jobs) run only on the leader.
   if (config.SIM_ENABLED) {
     const simulator = new SimRunner({
       redis: getRedis(),

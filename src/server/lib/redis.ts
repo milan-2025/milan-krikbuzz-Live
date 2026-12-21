@@ -18,6 +18,14 @@ function createClient(name: string): Redis {
   return client;
 }
 
+/**
+ * A separate connection the caller owns and closes, e.g. the WS hub's pub/sub subscriber
+ * (ioredis needs separate connections for publishing and subscribing, §7).
+ */
+export function createRedisConnection(name: string): Redis {
+  return createClient(name);
+}
+
 /** The shared Redis client for commands (one per process). */
 export function getRedis(): Redis {
   return (globalForRedis.__krikbuzzRedis ??= createClient("cmd"));

@@ -13,6 +13,8 @@ export const ERROR_STATUS = {
   prediction_locked: 423,
   rate_limited: 429,
   internal_error: 500,
+  /** Refused WebSocket upgrades: copy full, accept rate hit, or shutting down (§11.4). */
+  service_unavailable: 503,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

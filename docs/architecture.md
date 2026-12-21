@@ -408,6 +408,9 @@ All errors use the same shape: `{ "error": { "code": "string_code", "message": "
 - `422 message_blocked` — chat message rejected by moderation.
 - `429 rate_limited` — chat rate limit hit. Include a `Retry-After` header (seconds).
 - `500 internal_error` — never leak stack traces.
+- `503 service_unavailable` — WebSocket upgrade refused because the copy is full, the accept rate
+  was hit, or the server is shutting down (section 11.4). Sent with `Retry-After: 1`. `/ws` also
+  refuses with `400 validation_error` (bad query) and `404 not_found` (unknown match).
 
 ### Ball JSON (REST and WebSocket use the same shape)
 ```json

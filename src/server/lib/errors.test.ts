@@ -47,6 +47,7 @@ describe("toErrorResponse", () => {
       prediction_locked: 423,
       rate_limited: 429,
       internal_error: 500,
+      service_unavailable: 503,
     });
   });
 });
