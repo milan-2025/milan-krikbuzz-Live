@@ -32,7 +32,6 @@ const BACKFILL_HIGH_WATER_BYTES = 256 * 1024;
 const BACKFILL_DRAIN_TIMEOUT_MS = 10_000;
 
 const PONG = JSON.stringify({ type: "pong" } satisfies ServerMessage);
-const CHANNEL_PREFIX = keys.matchChannel("");
 
 export interface Connection {
   readonly socket: WebSocket;
@@ -346,8 +345,9 @@ export class Hub {
 
   /** A message from Redis `match:<id>`: serialized once, sent to every socket of that match. */
   private onPublished(channel: string, message: string): void {
-    if (!channel.startsWith(CHANNEL_PREFIX)) return;
-    const room = this.rooms.get(channel.slice(CHANNEL_PREFIX.length));
+    const prefix = keys.matchChannel("");
+    if (!channel.startsWith(prefix)) return;
+    const room = this.rooms.get(channel.slice(prefix.length));
     if (!room || room.connections.size === 0) return;
 
     const parsed: unknown = JSON.parse(message);

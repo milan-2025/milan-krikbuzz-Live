@@ -21,7 +21,7 @@ correctness-critical algorithm).
 | 10 ✅ | **Catch-up + 100k settings** [§13.5]: subscribe→buffer→backfill→flush, Redis cache vs Mongo paging, backpressure, connection caps, accept rate, `dev:scale` cross-copy test | H | reconnect with `since`; ball from copy A reaches copy B |
 | 11 ✅ | **Client foundation** [§13.6]: Tailwind + design tokens (light/dark), Inter, app header, API client, WS client (backoff + jitter, `lastSeq`, gap fill) | M | `/dev` preview: header, tokens and live feed in both themes; unit tests for API + WS clients |
 | 12 ✅ | **Home page** [§13.6]: live match card, upcoming empty state, "During a match you can" | M | open `/` on phone width and desktop |
-| 13 | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
+| 13 ✅ | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
 | 14 | **Match centre (desktop) + theme toggle** [§13.6]: ≥1024px layout, scorecard, side-panel slots, dark toggle | M | resize browser; toggle theme |
 | 15 | **Auth UI** [§13.3/6]: create account / sign in sheet, errors inline, token storage, "sign in when needed" | M | sign up, sign in, wrong password, duplicate email |
 | 16 | **Predictions server** [§13.7]: Lua lock+HSETNX, `POST /predictions` (201/409/423/400), 1s Mongo flusher, `predictions` WS messages | H | contract tests; curl a prediction |

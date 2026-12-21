@@ -60,3 +60,30 @@ describe("GET / (Home)", () => {
     PAGE_TIMEOUT_MS,
   );
 });
+
+describe("GET /match/:id (Live tab)", () => {
+  it(
+    "shows the score bar, the batters and bowler, this over, the feed and the 4 tabs",
+    async () => {
+      const { status, html } = await page("/match/demo");
+      expect(status).toBe(200);
+      const visible = text(html);
+      expect(visible).toContain("MNK v DHK");
+      expect(visible).toMatch(/LIVE|Innings break|Finished/);
+      expect(visible).toContain("CRR");
+      expect(visible).toContain("Commentary");
+      expect(visible).toMatch(/Over \d+/);
+      for (const label of ["Live", "Predict", "Chat", "Ask AI"]) expect(visible).toContain(label);
+      // The page carries this cycle's deliveries so the browser can keep the scoreboard live.
+      expect(html).toContain("nonStrikerId");
+    },
+    PAGE_TIMEOUT_MS,
+  );
+
+  it("never shows raw codes or jargon to fans", async () => {
+    const visible = text((await page("/match/demo")).html);
+    for (const word of ["innings_break", "WebSocket", "bucket", "undefined", "NaN"]) {
+      expect(visible).not.toContain(word);
+    }
+  });
+});

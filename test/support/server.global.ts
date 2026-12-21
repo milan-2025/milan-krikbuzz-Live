@@ -17,6 +17,8 @@ const TEST_DEFAULTS = {
   MONGODB_URI:
     process.env.TEST_MONGODB_URI ?? "mongodb://localhost:27018/krikbuzz_test?replicaSet=rs0",
   REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://:krikbuzz-dev@localhost:6379/1",
+  // Pub/sub ignores the DB number: without this, a running `pnpm dev` leaks balls into the tests.
+  REDIS_CHANNEL_PREFIX: "contract:",
   JWT_SECRET: "test-secret-that-is-at-least-32-characters-long",
   ADMIN_EMAILS: "admin@test.local,sim-admin@test.local",
   // The real simulator runs, seeded, so tests see live balls exactly as production does.

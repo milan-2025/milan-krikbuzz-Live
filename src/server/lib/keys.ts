@@ -1,9 +1,17 @@
 import type { Innings } from "@/shared/types";
 
+/**
+ * Pub/sub channels are shared by every Redis DB number, so copies that use different DBs
+ * (dev, contract tests, integration tests) would hear each other's balls. An optional
+ * REDIS_CHANNEL_PREFIX keeps them apart. It is empty by default, so the channel is exactly
+ * `match:<id>` (§7).
+ */
+const channelPrefix = (): string => process.env.REDIS_CHANNEL_PREFIX ?? "";
+
 /** Every Redis key and channel name, in one place. */
 export const keys = {
   /** Pub/sub channel for balls, commentary, status and summaries (§3, §7). */
-  matchChannel: (matchId: string) => `match:${matchId}`,
+  matchChannel: (matchId: string) => `${channelPrefix()}match:${matchId}`,
   /** List of the latest balls as ready-to-send JSON, oldest first (§11.4 point 4). */
   recentBalls: (matchId: string) => `balls:recent:${matchId}`,
   /** Latest computed scoreboard JSON (§5 "Derived data"). */

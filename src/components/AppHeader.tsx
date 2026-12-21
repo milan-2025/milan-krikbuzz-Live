@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
  * The app header on every page: the Krikbuzz mark + name on the left (a link home), the
  * account action on the right. Sticky and glassy, so content scrolls under it.
  */
-export function AppHeader({ action }: { action?: ReactNode }) {
+export function AppHeader({ action, sticky = true }: { action?: ReactNode; sticky?: boolean }) {
   return (
-    <header className="glass sticky top-0 z-30 border-b border-line">
+    <header className={`glass z-30 border-b border-line ${sticky ? "sticky top-0" : ""}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
         <Link
           href="/"

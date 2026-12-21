@@ -35,6 +35,11 @@ const envSchema = z.object({
 
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, "must be a mongodb:// connection string"),
   REDIS_URL: z.string().regex(/^rediss?:\/\//, "must be a redis:// connection string"),
+  /** Optional prefix for pub/sub channels (see keys.ts). Leave empty in production. */
+  REDIS_CHANNEL_PREFIX: z
+    .string()
+    .regex(/^([a-z0-9-]+:)?$/, 'must be empty or like "name:"')
+    .default(""),
 
   JWT_SECRET: z.string().min(32, "must be at least 32 characters"),
   ADMIN_EMAILS: emailList,
