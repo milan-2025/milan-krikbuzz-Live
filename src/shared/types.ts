@@ -52,7 +52,9 @@ export interface Delivery {
   /** 1-based count of LEGAL balls in this over after this delivery. */
   ballInOver: number;
   legal: boolean;
+  /** The batting team's shortName, e.g. "MNK". */
   battingTeam: string;
+  /** The bowling team's shortName. */
   bowlingTeam: string;
   batterId: string;
   nonStrikerId: string;
