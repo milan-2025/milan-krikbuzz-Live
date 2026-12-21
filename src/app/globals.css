@@ -146,6 +146,9 @@
   --text-score--font-weight: 800;
 
   --animate-live-pulse: live-pulse 1.6s ease-in-out infinite;
+  /* A new ball slides in; a changed score ticks (§10 Moments, transform/opacity only). */
+  --animate-ball-in: ball-in 260ms ease-out both;
+  --animate-score-tick: score-tick 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
 @keyframes live-pulse {
@@ -157,6 +160,28 @@
   50% {
     opacity: 0.45;
     transform: scale(0.8);
+  }
+}
+
+@keyframes ball-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes score-tick {
+  0% {
+    opacity: 0.2;
+    transform: translateY(40%);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
   }
 }
 
