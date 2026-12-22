@@ -179,6 +179,35 @@ describe("MatchFeed", () => {
     expect(states.at(-1)).toBe("offline");
   });
 
+  it("drops the socket when the browser goes offline, and says Live again once back", async () => {
+    const browser = new EventTarget();
+    vi.stubGlobal("window", browser);
+    let online = true;
+    try {
+      startFeed({ isOnline: () => online });
+      current().open();
+      const before = current();
+      expect(states.at(-1)).toBe("live");
+
+      // The socket may stay open (DevTools offline mode), but it is treated as gone.
+      online = false;
+      browser.dispatchEvent(new Event("offline"));
+      expect(states.at(-1)).toBe("offline");
+      expect(before.closedWith).toBe(4002);
+
+      online = true;
+      browser.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sockets.length).toBeGreaterThan(1);
+      expect(current().url).toContain("since=");
+      current().open();
+      expect(states.at(-1)).toBe("live");
+    } finally {
+      feed.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fills a gap over REST, then carries on with live balls", async () => {
     const fetchBallsSince = vi.fn(async (_id: string, since: number) =>
       [4, 3, 5].filter((s) => s > since).map(ball),

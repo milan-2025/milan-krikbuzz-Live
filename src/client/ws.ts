@@ -85,7 +85,7 @@ export class MatchFeed {
   private readonly now: () => number;
   private readonly isOnline: () => boolean;
   private readonly onOnline = () => this.reconnectNow();
-  private readonly onOffline = () => this.setState("offline");
+  private readonly onOffline = () => this.goneOffline();
 
   constructor(private readonly options: MatchFeedOptions) {
     this.storage = options.storage === undefined ? browserStorage() : options.storage;
@@ -171,6 +171,27 @@ export class MatchFeed {
     this.setState(this.isOnline() ? "reconnecting" : "offline");
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => this.connect(), retryDelay(this.attempt, this.random));
+  }
+
+  /**
+   * The browser says the network is gone. The socket is dead even if it has not closed yet (and
+   * DevTools' offline mode can keep it open), so drop it: back online, a fresh connection says
+   * Live again and catches up with `since`.
+   */
+  private goneOffline(): void {
+    if (!this.running) return;
+    const socket = this.socket;
+    if (socket) {
+      this.socket = null;
+      this.stopPing();
+      socket.onclose = null;
+      try {
+        socket.close(4002, "offline");
+      } catch {
+        // Already closing.
+      }
+    }
+    this.scheduleReconnect();
   }
 
   /** The phone came back online: try straight away instead of waiting out the backoff. */
