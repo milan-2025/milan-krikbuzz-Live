@@ -77,6 +77,13 @@ layout and screen content only where `architecture.md` says nothing.
    `claude-haiku-5-5` (commentary, moderation), smart model `claude-opus-5-5` (Ask, summaries);
    `AI_MODEL_FAST` / `AI_MODEL_SMART` override them. `AI_PROVIDER=mock` exists for tests only and
    is refused in production; every test setup forces it, so tests never call a real AI.
+8. **Admin switch for AI commentary (user, phase 21), to control AI spend.** A new admin-only
+   `GET /api/admin/settings` → `{ settings: { aiCommentary } }` and `POST /api/admin/settings
+   { aiCommentary: boolean }` (401/403/400 as in §6), plus an `/admin` page linked from the
+   account menu for admins. Stored in Redis (`settings:ai-commentary-off`), so every copy sees it
+   at once; read per ball inside the commentary job, never on the ball path. On by default
+   (as §8 M6 describes); off means template lines and no AI calls for commentary. Chat
+   moderation and Ask AI are not affected. If the setting can't be read, commentary uses templates.
 
 ## Local environment notes
 

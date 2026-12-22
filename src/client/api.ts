@@ -1,6 +1,13 @@
 import type { Scoreboard } from "@/shared/scoreboard";
-import type { ChatInput, LoginInput, PredictionInput, SignupInput } from "@/shared/schemas";
 import type {
+  AdminSettingsInput,
+  ChatInput,
+  LoginInput,
+  PredictionInput,
+  SignupInput,
+} from "@/shared/schemas";
+import type {
+  AdminSettings,
   AuthResponse,
   BallMessage,
   ChatMessage,
@@ -64,6 +71,9 @@ export interface ApiClient {
   leaderboard(id: string, options?: RequestOptions): Promise<LeaderboardRow[]>;
   /** Sends a chat message to the fan's stand. */
   chat(id: string, input: ChatInput, options: RequestOptions): Promise<ChatMessage>;
+  /** Admin only (decision 8). */
+  adminSettings(options: RequestOptions): Promise<AdminSettings>;
+  updateAdminSettings(input: AdminSettingsInput, options: RequestOptions): Promise<AdminSettings>;
   request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T>;
 }
 
@@ -163,6 +173,12 @@ export function createApiClient({
           options,
         )
       ).message,
+    adminSettings: async (options) =>
+      (await request<{ settings: AdminSettings }>("GET", "/api/admin/settings", undefined, options))
+        .settings,
+    updateAdminSettings: async (input, options) =>
+      (await request<{ settings: AdminSettings }>("POST", "/api/admin/settings", input, options))
+        .settings,
   };
 }
 

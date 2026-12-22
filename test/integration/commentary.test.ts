@@ -12,12 +12,16 @@ import { mockProvider, setProvider, type AiProvider } from "@/server/ai/provider
 import { jobQueue } from "@/server/jobs/queue";
 import { keys } from "@/server/lib/keys";
 import { getRedis } from "@/server/lib/redis";
+import { isAiCommentaryOn, setAiCommentary } from "@/server/services/settings";
 import { DESERT_HAWKS, MONSOON_KINGS } from "@/server/sim/rosters";
 import { bowlNext } from "@/server/sim/writer";
 import { connectIntegrationServices, createMatch } from "../support/integration-helpers";
 
 connectIntegrationServices();
-afterEach(() => setProvider(undefined));
+afterEach(async () => {
+  setProvider(undefined);
+  await setAiCommentary(true);
+});
 
 const answering = (text: string): AiProvider => ({
   name: "fake",
@@ -119,6 +123,24 @@ describe("writeCommentary (§8 M6 a)", () => {
       writeCommentary(ball, undefined, { queuedMs: COMMENTARY_STALE_AFTER_MS }),
     ).resolves.toMatchObject({ source: "template" });
     expect(asked).toBe(false);
+  });
+
+  it("asks no AI while an admin has AI commentary off (decision 8)", async () => {
+    const ball = await aBall();
+    let asked = 0;
+    setProvider({ ...answering("x"), complete: async () => ((asked += 1), Promise.reject()) });
+    expect(await isAiCommentaryOn()).toBe(true);
+    await setAiCommentary(false);
+    expect(await isAiCommentaryOn()).toBe(false);
+    await expect(writeCommentary(ball, undefined)).resolves.toMatchObject({
+      source: "template",
+      text: templateLine(ball),
+    });
+    expect(asked).toBe(0);
+    await setAiCommentary(true);
+    const next = await aBall();
+    setProvider(answering("Back on air!"));
+    await expect(writeCommentary(next, undefined)).resolves.toMatchObject({ source: "ai" });
   });
 
   it("keeps one line per ball in the database (unique index)", async () => {

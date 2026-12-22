@@ -8,6 +8,7 @@ import { logger } from "@/server/lib/logger";
 import { getDb } from "@/server/lib/mongo";
 import { withTimeout } from "@/server/lib/timeout";
 import { publishToMatch } from "@/server/services/publish";
+import { isAiCommentaryOn } from "@/server/services/settings";
 import { complete } from "./provider";
 
 /**
@@ -125,7 +126,8 @@ export async function writeCommentary(
   let text = templateLine(ball);
   let source: "ai" | "template" = "template";
 
-  if (queuedMs < COMMENTARY_STALE_AFTER_MS) {
+  // The admin switch (decision 8) is read per ball, so turning it off stops spending at once.
+  if (queuedMs < COMMENTARY_STALE_AFTER_MS && (await isAiCommentaryOn())) {
     const facts = ballFacts(ball, scoreboard);
     try {
       const result = await complete({

@@ -18,6 +18,8 @@ export const keys = {
   scoreboard: (matchId: string) => `scoreboard:${matchId}`,
   /** Exactly one simulator across all copies holds this (§9.2). */
   simLeader: (matchId: string) => `sim:leader:${matchId}`,
+  /** Set while an admin has turned AI commentary off (decision 8): balls get template lines. */
+  aiCommentaryOff: () => "settings:ai-commentary-off",
   /** Set while the auto loop is paused (§9.3). */
   simPaused: (matchId: string) => `sim:paused:${matchId}`,
   /** Ball interval chosen with the `speed` action (§9.3). */

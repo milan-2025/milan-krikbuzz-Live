@@ -72,6 +72,15 @@ export function AccountButton() {
           <p className="text-sm text-ink-muted">Signed in as</p>
           <p className="truncate font-bold">{session.user.name}</p>
           <p className="truncate text-sm text-ink-muted">{session.user.email}</p>
+          {session.user.role === "admin" && (
+            <Link
+              href="/admin"
+              onClick={() => setOpen(false)}
+              className="btn btn-secondary mt-3 w-full"
+            >
+              ⚙️ Admin settings
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => {

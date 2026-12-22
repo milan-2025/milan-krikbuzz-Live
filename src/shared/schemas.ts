@@ -162,3 +162,7 @@ export const pushSubscribeSchema = z.object({
   }),
 });
 export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
+
+/** `POST /api/admin/settings` body (decision 8). Only the settings sent are changed. */
+export const adminSettingsSchema = z.object({ aiCommentary: z.boolean() }).strict();
+export type AdminSettingsInput = z.infer<typeof adminSettingsSchema>;

@@ -186,3 +186,9 @@ export type ServerMessage =
 
 /** Client → server WebSocket messages (§7). */
 export type ClientMessage = { type: "ping" };
+
+/** `GET/POST /api/admin/settings` → `{ settings }` (decision 8). */
+export interface AdminSettings {
+  /** Claude (or the configured AI) writes the commentary line for each ball. */
+  aiCommentary: boolean;
+}
