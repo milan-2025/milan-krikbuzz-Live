@@ -25,6 +25,11 @@ const TEST_DEFAULTS = {
   SIM_ENABLED: "true",
   SIM_SEED: "contract-tests",
   SIM_BALL_INTERVAL_MS: "2500",
+  // Never the real AI: server.ts reads .env for anything not set here, and a developer's .env
+  // may hold a real key. The mock answers at once; a test can't change that per request.
+  AI_PROVIDER: "mock",
+  AI_API_KEY: "",
+  AI_MOCK_DELAY_MS: "0",
 };
 
 const children: ChildProcess[] = [];

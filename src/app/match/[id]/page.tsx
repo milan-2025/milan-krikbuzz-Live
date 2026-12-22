@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { MatchCentre } from "@/components/match/MatchCentre";
+import { aiCommentaryFor } from "@/server/ai/commentary";
+import { logger } from "@/server/lib/logger";
 import { ballsCollection, getBallJsonsSince, toDelivery } from "@/server/services/balls";
 import { getMatch, toPublicMatch } from "@/server/services/matches";
 import { matchIdSchema } from "@/shared/schemas";
@@ -40,6 +42,14 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     Math.max(firstSeq - 1, match.lastSeq - FEED_START),
   );
   const recent = recentJsons.map((json) => JSON.parse(json) as BallMessage);
+  // The AI lines already written for these balls; without them the template lines show.
+  const commentary = await aiCommentaryFor(
+    match._id,
+    recent.map((ball) => ball.seq),
+  ).catch((error: unknown) => {
+    logger.warn({ err: error, matchId: match._id }, "could not read commentary for the page");
+    return {};
+  });
 
   return (
     <MatchCentre
@@ -48,6 +58,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       match={toPublicMatch(match)}
       deliveries={deliveries}
       recent={recent}
+      commentary={commentary}
       lastSeq={match.lastSeq}
     />
   );

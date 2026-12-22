@@ -63,6 +63,13 @@ describe("POST /api/matches/:id/chat (§6, §8 M5)", () => {
     }
   });
 
+  it("422 message_blocked when the LLM check blocks what the local check let through", async () => {
+    // The test servers run the mock AI, which blocks any message containing "mock-block".
+    const { status, body } = await chat({ text: "a polite mock-block message" }, await fanToken());
+    expect([status, body.error.code]).toEqual([422, "message_blocked"]);
+    expect(body.error.message).toBe("That message wasn't allowed. Please keep it friendly 🙏");
+  });
+
   it("429 rate_limited with Retry-After on the 6th message within 10s", async () => {
     const fan = await fanToken();
     for (let i = 1; i <= 5; i++) {

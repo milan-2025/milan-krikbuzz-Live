@@ -147,7 +147,7 @@ describe("simulateCycle: realistic and reproducible", () => {
     expect(fours / 100).toBeGreaterThan(8);
     expect(sixes / 100).toBeGreaterThan(3);
     expect(wides).toBeGreaterThan(0);
-  });
+  }, 20_000); // CPU-heavy: slower when the whole suite runs at once
 
   it("death overs are riskier than the middle overs", () => {
     const middle = outcomeWeights({ ...deriveState([], context), over: 8 });

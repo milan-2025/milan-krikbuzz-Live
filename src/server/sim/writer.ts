@@ -22,6 +22,7 @@ import {
   scoreboardContext,
   type MatchDoc,
 } from "@/server/services/matches";
+import { enqueueCommentary } from "@/server/ai/commentary";
 import { publishToMatch } from "@/server/services/publish";
 import { finalizeOver, scoreOver, voidOvers, type OverRef } from "@/server/services/scoring";
 import { nextDelivery } from "./engine";
@@ -116,6 +117,8 @@ export function bowlNext(matchId: string, forced?: OutcomeInput): Promise<Record
     const firstOfOver = await markLocks(matchId, delivery, endsInnings);
 
     const recorded = await recordBall(matchId, delivery);
+    // The ball is stored and broadcast. Side jobs start now and are never awaited (§3 step 5).
+    enqueueCommentary(recorded.message, recorded.scoreboard);
     await syncStatus({ ...match, lastSeq: recorded.message.seq }, recorded.scoreboard);
     // After the ball is out: tell fans the prediction window moved.
     for (const message of windowMessages({

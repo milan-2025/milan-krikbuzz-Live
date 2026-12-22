@@ -42,6 +42,8 @@ export interface MatchCentreProps {
   deliveries: Delivery[];
   /** This cycle's latest ball messages, oldest first (for the feed). */
   recent: BallMessage[];
+  /** AI lines already written for `recent`, by ball seq. */
+  commentary?: Record<number, string>;
   /** The latest stored seq when the page was rendered. */
   lastSeq: number;
 }
@@ -50,7 +52,13 @@ export interface MatchCentreProps {
  * The match page. Phones: score bar, one section at a time, bottom tabs. Desktop (≥ 1024px):
  * the feed in the centre with Predict + Leaderboard and Chat side panels (§10).
  */
-export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreProps) {
+export function MatchCentre({
+  match,
+  deliveries,
+  recent,
+  commentary: initialCommentary = {},
+  lastSeq,
+}: MatchCentreProps) {
   const router = useRouter();
   const [live] = useState(
     () =>
@@ -67,7 +75,7 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
   const [scoreboard, setScoreboard] = useState(live.scoreboard);
   const [status, setStatus] = useState<MatchStatus>(match.status);
   const [feed, setFeed] = useState<BallMessage[]>(() => [...recent].reverse());
-  const [commentary, setCommentary] = useState<Record<number, string>>({});
+  const [commentary, setCommentary] = useState<Record<number, string>>(initialCommentary);
   const [feedState, setFeedState] = useState<FeedState>("connecting");
   const [celebration, setCelebration] = useState<{ kind: CelebrationKind; seq: number } | null>(
     null,

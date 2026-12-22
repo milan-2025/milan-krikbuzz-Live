@@ -29,7 +29,7 @@ correctness-critical algorithm).
 | 18 ✅ | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |
 | 19 ✅ | **Chat server** [§13.8]: stands, `POST /chat`, sliding-window rate limit, local moderation, publish + 500 ms batches, `insertMany` flusher, TTL | M | contract tests (201/422/429) |
 | 20 ✅ | **Chat tab UI** [§13.8]: stand header, messages, quick reactions, input, wicket dividers, desktop panel | M | chat between two browsers |
-| 21 | **AI base + commentary** [§13.9]: provider adapter (+ mock), job runner (timeouts, concurrency), commentary worker + template fallback, LLM moderation step | H | feed shows AI lines; slow-provider test |
+| 21 ✅ | **AI base + commentary** [§13.9]: provider adapter (+ mock), job runner (timeouts, concurrency), commentary worker + template fallback, LLM moderation step | H | feed shows AI lines; slow-provider test |
 | 22 | **Ask tools** [§13.9]: `getScore`, `getTopScorers`, … `getFallOfWickets`, unit-tested | M | `pnpm test` |
 | 23 | **Ask route** [§13.9]: tool selection, number guard + retry + template, refusal, rate limit, 8s timeout | H | curl questions incl. "will it rain?" |
 | 24 | **Ask tab UI** [§13.9]: example chips, answer bubbles + tables, Live-tab ask box, desktop panel | M | ask in the browser |
@@ -72,6 +72,11 @@ layout and screen content only where `architecture.md` says nothing.
    overs that have started or are past, and for an innings (or cycle) that is over: the simulator
    closes an innings before the ball that ends it is stored, and closes the old cycle before a
    new one starts, so overs that will never be bowled can't be predicted.
+7. **Claude as a fourth AI provider (user, phase 21).** `AI_PROVIDER=anthropic` sits beside
+   §8 M6's groq, gemini and openrouter, through the official `@anthropic-ai/sdk`. Fast model
+   `claude-haiku-5-5` (commentary, moderation), smart model `claude-opus-5-5` (Ask, summaries);
+   `AI_MODEL_FAST` / `AI_MODEL_SMART` override them. `AI_PROVIDER=mock` exists for tests only and
+   is refused in production; every test setup forces it, so tests never call a real AI.
 
 ## Local environment notes
 

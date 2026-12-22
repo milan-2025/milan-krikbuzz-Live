@@ -46,10 +46,16 @@ const envSchema = z.object({
   /** Sign-up and login attempts per IP per minute (§8 M1). */
   AUTH_RATE_LIMIT_PER_MIN: int(10),
 
-  AI_PROVIDER: z.enum(["groq", "gemini", "openrouter"]).default("groq"),
+  /**
+   * §8 M6 lists groq, gemini and openrouter; "anthropic" (Claude) was added by the user's
+   * decision (docs/PHASES.md, decision 7). "mock" is for tests and is refused in production.
+   */
+  AI_PROVIDER: z.enum(["groq", "gemini", "openrouter", "anthropic", "mock"]).default("groq"),
   AI_API_KEY: optionalText,
   AI_MODEL_FAST: optionalText,
   AI_MODEL_SMART: optionalText,
+  /** Mock provider only: how long each answer takes (to test a slow AI). */
+  AI_MOCK_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(0),
 
   VAPID_PUBLIC_KEY: optionalText,
   VAPID_PRIVATE_KEY: optionalText,
@@ -72,6 +78,11 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
+const checkedSchema = envSchema.refine(
+  (config) => !(config.NODE_ENV === "production" && config.AI_PROVIDER === "mock"),
+  { path: ["AI_PROVIDER"], message: '"mock" is only for tests, not production' },
+);
+
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
     super(`Invalid environment configuration:\n  - ${problems.join("\n  - ")}`);
@@ -81,7 +92,7 @@ export class ConfigError extends Error {
 
 /** Parses and validates environment variables. Throws a ConfigError listing every problem. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  const result = envSchema.safeParse(env);
+  const result = checkedSchema.safeParse(env);
   if (!result.success) {
     throw new ConfigError(
       result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),

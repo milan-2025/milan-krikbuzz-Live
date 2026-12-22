@@ -10,4 +10,7 @@ export const INTEGRATION_ENV = {
   RECENT_BALLS_CACHE_SIZE: "5",
   LOG_LEVEL: "silent",
   INSTANCE_ID: "integration",
+  // Never the real AI, whatever .env says; tests swap in their own provider with setProvider.
+  AI_PROVIDER: "mock",
+  AI_API_KEY: "",
 };
