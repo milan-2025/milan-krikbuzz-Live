@@ -1,4 +1,4 @@
-import { MongoClient, type Db } from "mongodb";
+import { MongoBulkWriteError, MongoClient, type Db } from "mongodb";
 import { getConfig } from "./config";
 
 const globalForMongo = globalThis as typeof globalThis & { __krikbuzzMongo?: MongoClient };
@@ -31,4 +31,16 @@ export async function closeMongo(): Promise<void> {
   const client = globalForMongo.__krikbuzzMongo;
   globalForMongo.__krikbuzzMongo = undefined;
   await client?.close();
+}
+
+const DUPLICATE_KEY = 11000;
+
+/**
+ * True when an unordered bulk write failed only on rows that already exist: a flusher writing
+ * the same batch twice (after a retry or a takeover) has nothing left to do.
+ */
+export function onlyDuplicateKeys(error: unknown): boolean {
+  if (!(error instanceof MongoBulkWriteError)) return false;
+  const writeErrors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
+  return writeErrors.length > 0 && writeErrors.every((e) => e.code === DUPLICATE_KEY);
 }

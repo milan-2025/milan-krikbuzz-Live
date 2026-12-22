@@ -7,6 +7,7 @@ import { keys } from "@/server/lib/keys";
 import { logger } from "@/server/lib/logger";
 import { seqOf } from "@/server/services/ball-cache";
 import type { MatchDoc } from "@/server/services/matches";
+import { STAND_REPORT_EVERY_MS, type StandSeat } from "@/server/services/stands";
 import { wsQuerySchema } from "@/shared/schemas";
 import type { ServerMessage } from "@/shared/types";
 import { AcceptRate } from "./admission";
@@ -31,12 +32,19 @@ export const MAX_CATCH_UP_BUFFER = 500;
 const BACKFILL_HIGH_WATER_BYTES = 256 * 1024;
 const BACKFILL_DRAIN_TIMEOUT_MS = 10_000;
 
+/** §11.4 point 5: chat reaches fans in batches every 500 ms. */
+export const CHAT_BATCH_EVERY_MS = 500;
+/** A batch keeps the newest this many messages of a stand (a stand that busy is unreadable). */
+export const MAX_CHAT_BATCH = 100;
+
 const PONG = JSON.stringify({ type: "pong" } satisfies ServerMessage);
 
 export interface Connection {
   readonly socket: WebSocket;
   readonly matchId: string;
   readonly userId: string | null;
+  /** The chat stand this socket sits in, once seated (§11.4 point 5). */
+  stand: string | null;
   /** §7 rule 5: never send a ball with `seq <= lastSentSeq`. */
   lastSentSeq: number;
   lastSeenAt: number;
@@ -51,6 +59,8 @@ export interface Connection {
 
 interface Room {
   connections: Set<Connection>;
+  /** Seated sockets by stand: chat goes only to its stand. */
+  stands: Map<string, Set<Connection>>;
   /** Upgrades still in progress for this room; it is not removed while any are. */
   joining: number;
   /** Resolves once this copy is subscribed to `match:<id>`. */
@@ -68,6 +78,12 @@ export interface HubOptions {
   /** Returns the user id for a valid token, else null (the token is optional, §7). */
   identify: (token: string) => string | null;
   isShuttingDown: () => boolean;
+  /** Seats a new socket in a chat stand (counted in on this copy). */
+  seat: (matchId: string, userId: string | null) => Promise<StandSeat>;
+  /** A stand's latest chat messages as message JSON, oldest first. */
+  recentChat: (matchId: string, stand: string) => Promise<string[]>;
+  /** Replaces this copy's fan count per stand for a match (sockets that closed drop out). */
+  reportStands: (matchId: string, counts: ReadonlyMap<string, number>) => Promise<void>;
   maxConnections: number;
   acceptRatePerSec: number;
   now?: () => number;
@@ -90,6 +106,14 @@ export class Hub {
   /** Accepted sockets plus upgrades in progress, checked against the per-copy cap. */
   private reserved = 0;
   private sweepTimer: NodeJS.Timeout | undefined;
+  private chatTimer: NodeJS.Timeout | undefined;
+  private reportTimer: NodeJS.Timeout | undefined;
+  /** Stand channels this copy is subscribed to (it has a fan in that stand). */
+  private readonly standChannels = new Map<string, Promise<void>>();
+  /** Chat messages (JSON) waiting for the next batch, by stand channel. */
+  private readonly pendingChat = new Map<string, string[]>();
+  /** Matches whose stand counts this copy has reported, so an empty room reports zero once. */
+  private readonly reportedMatches = new Set<string>();
   private stopping = false;
   private stopped: Promise<void> | undefined;
 
@@ -117,6 +141,10 @@ export class Hub {
     if (subscriber.status === "wait") await subscriber.connect();
     this.sweepTimer = setInterval(() => this.sweep(), SWEEP_EVERY_MS);
     this.sweepTimer.unref();
+    this.chatTimer = setInterval(() => this.sendChatBatches(), CHAT_BATCH_EVERY_MS);
+    this.chatTimer.unref();
+    this.reportTimer = setInterval(() => void this.reportStandCounts(), STAND_REPORT_EVERY_MS);
+    this.reportTimer.unref();
   }
 
   /** Handles an HTTP upgrade for `/ws`. Never throws: a bad request gets an HTTP error reply. */
@@ -181,6 +209,8 @@ export class Hub {
   private async closeAll(): Promise<void> {
     this.stopping = true;
     clearInterval(this.sweepTimer);
+    clearInterval(this.chatTimer);
+    clearInterval(this.reportTimer);
     const all = [...this.rooms.values()].flatMap((room) => [...room.connections]);
     const batchSize = Math.max(1, Math.ceil(all.length / CLOSE_BATCHES));
     for (let start = 0; start < all.length; start += batchSize) {
@@ -199,7 +229,13 @@ export class Hub {
     if (!room) {
       const channel = keys.matchChannel(matchId);
       const subscribed = this.options.subscriber.subscribe(channel).then(() => undefined);
-      room = { connections: new Set(), joining: 0, subscribed, sending: Promise.resolve() };
+      room = {
+        connections: new Set(),
+        stands: new Map(),
+        joining: 0,
+        subscribed,
+        sending: Promise.resolve(),
+      };
       this.rooms.set(matchId, room);
       // A failed subscribe is retried by the next fan who connects.
       subscribed.catch((error: unknown) => {
@@ -237,6 +273,7 @@ export class Hub {
       socket,
       matchId: match._id,
       userId,
+      stand: null,
       lastSentSeq: since,
       lastSeenAt: now,
       // The first ping lands anywhere in the next 30s, so pings never all fire together.
@@ -263,12 +300,72 @@ export class Hub {
     });
     socket.on("close", () => {
       room.connections.delete(connection);
+      this.leaveStand(room, connection);
       connection.buffer = [];
       this.reserved -= 1;
       if (!this.stopping) this.leaveIfEmpty(match._id);
     });
 
     void this.catchUp(connection);
+    void this.takeSeat(room, connection);
+  }
+
+  /**
+   * Seats the socket in a chat stand, then sends `stand` and the stand's recent messages. It runs
+   * beside catch-up and never holds up balls; if Redis fails here, this socket just has no chat.
+   */
+  private async takeSeat(room: Room, connection: Connection): Promise<void> {
+    const { socket, matchId } = connection;
+    try {
+      const seat = await this.options.seat(matchId, connection.userId);
+      // Counted in Redis now, so this copy must report the match even if the fan leaves at once.
+      this.reportedMatches.add(matchId);
+      if (socket.readyState !== WebSocket.OPEN || !room.connections.has(connection)) return;
+      connection.stand = seat.stand;
+      let members = room.stands.get(seat.stand);
+      if (!members) room.stands.set(seat.stand, (members = new Set()));
+      members.add(connection);
+      // Subscribed before the recent messages are read, so none falls in between (the client
+      // drops the odd message it gets twice, by id).
+      await this.subscribeStand(matchId, seat.stand);
+      const recent = await this.options.recentChat(matchId, seat.stand);
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const stand: ServerMessage = { type: "stand", stand: seat.stand, fans: seat.fans };
+      socket.send(JSON.stringify(stand));
+      if (recent.length > 0) socket.send(chatBatch(seat.stand, recent));
+    } catch (error) {
+      logger.warn({ err: error, matchId }, "could not seat a fan in a chat stand");
+    }
+  }
+
+  private subscribeStand(matchId: string, stand: string): Promise<void> {
+    const channel = keys.chatChannel(matchId, stand);
+    let subscribed = this.standChannels.get(channel);
+    if (!subscribed) {
+      subscribed = this.options.subscriber.subscribe(channel).then(() => undefined);
+      this.standChannels.set(channel, subscribed);
+      // A failed subscribe is retried by the next fan seated in that stand.
+      subscribed.catch(() => {
+        if (this.standChannels.get(channel) === subscribed) this.standChannels.delete(channel);
+      });
+    }
+    return subscribed;
+  }
+
+  private leaveStand(room: Room, connection: Connection): void {
+    const { stand, matchId } = connection;
+    if (stand === null) return;
+    const members = room.stands.get(stand);
+    members?.delete(connection);
+    if (!members || members.size > 0) return;
+    room.stands.delete(stand);
+    const channel = keys.chatChannel(matchId, stand);
+    this.pendingChat.delete(channel);
+    this.standChannels.delete(channel);
+    if (this.stopping) return;
+    this.options.subscriber.unsubscribe(channel).catch((error: unknown) => {
+      logger.warn({ err: error, channel }, "could not unsubscribe");
+    });
   }
 
   /**
@@ -345,6 +442,10 @@ export class Hub {
 
   /** A message from Redis `match:<id>`: serialized once, sent to every socket of that match. */
   private onPublished(channel: string, message: string): void {
+    if (channel.startsWith(keys.chatChannelPrefix())) {
+      this.queueChat(channel, message);
+      return;
+    }
     const prefix = keys.matchChannel("");
     if (!channel.startsWith(prefix)) return;
     const room = this.rooms.get(channel.slice(prefix.length));
@@ -354,9 +455,19 @@ export class Hub {
     if (!isRecord(parsed) || typeof parsed.type !== "string") return;
     const seq = parsed.type === "ball" && typeof parsed.seq === "number" ? parsed.seq : null;
 
+    this.send(room, room.connections, message, seq);
+  }
+
+  /** Sends one serialized message to some of a room's sockets, after the room's earlier ones. */
+  private send(
+    room: Room,
+    targets: Iterable<Connection>,
+    message: string,
+    seq: number | null,
+  ): void {
     room.sending = room.sending
       .then(() =>
-        fanout(room.connections, message, {
+        fanout(targets, message, {
           socketOf: (connection) => connection.socket,
           accept: (connection) => {
             if (connection.phase === "catching_up") {
@@ -376,6 +487,57 @@ export class Hub {
         }),
       )
       .catch((error: unknown) => logger.error({ err: error }, "fan-out failed"));
+  }
+
+  /** A chat message from `chat:<matchId>:<stand>`: held for the stand's next batch. */
+  private queueChat(channel: string, message: string): void {
+    if (!this.standChannels.has(channel)) return;
+    let pending = this.pendingChat.get(channel);
+    if (!pending) this.pendingChat.set(channel, (pending = []));
+    pending.push(message);
+    if (pending.length > MAX_CHAT_BATCH) pending.shift();
+  }
+
+  /** Every 500 ms: one `chat` message per stand that has news, serialized once (§11.4). */
+  private sendChatBatches(): void {
+    if (this.pendingChat.size === 0) return;
+    const prefix = keys.chatChannelPrefix();
+    for (const [channel, messages] of this.pendingChat) {
+      // `chat:<matchId>:<stand>`: match ids never contain ":".
+      const rest = channel.slice(prefix.length);
+      const split = rest.lastIndexOf(":");
+      const matchId = rest.slice(0, split);
+      const stand = rest.slice(split + 1);
+      const room = this.rooms.get(matchId);
+      const members = room?.stands.get(stand);
+      if (!room || !members || members.size === 0) continue;
+      try {
+        this.send(room, members, chatBatch(stand, messages), null);
+      } catch (error) {
+        logger.error({ err: error, channel }, "could not send a chat batch");
+      }
+    }
+    this.pendingChat.clear();
+  }
+
+  /** Every 5s: this copy's fans per stand, so stand totals across copies stay true. */
+  private async reportStandCounts(): Promise<void> {
+    const reports: Array<Promise<void>> = [];
+    for (const [matchId, room] of this.rooms) {
+      const counts = new Map([...room.stands].map(([stand, members]) => [stand, members.size]));
+      this.reportedMatches.add(matchId);
+      reports.push(this.options.reportStands(matchId, counts));
+    }
+    for (const matchId of this.reportedMatches) {
+      if (this.rooms.has(matchId)) continue;
+      this.reportedMatches.delete(matchId);
+      reports.push(this.options.reportStands(matchId, new Map()));
+    }
+    for (const result of await Promise.allSettled(reports)) {
+      if (result.status === "rejected") {
+        logger.warn({ err: result.reason }, "could not report chat stand counts");
+      }
+    }
   }
 
   private bufferForCatchUp(connection: Connection, data: string, seq: number | null): void {
@@ -406,6 +568,11 @@ export class Hub {
       }
     }
   }
+}
+
+/** `{ type: "chat", stand, messages }` built from message JSON, without parsing it again. */
+function chatBatch(stand: string, messages: readonly string[]): string {
+  return `{"type":"chat","stand":${JSON.stringify(stand)},"messages":[${messages.join(",")}]}`;
 }
 
 /** Answers a refused upgrade with a plain HTTP response in the API's error shape, then closes. */

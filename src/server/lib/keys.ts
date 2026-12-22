@@ -51,4 +51,20 @@ export const keys = {
   leaderboardNames: (matchId: string) => `lb:names:${matchId}`,
   leaderboardCorrect: (matchId: string) => `lb:correct:${matchId}`,
   leaderboardClose: (matchId: string) => `lb:close:${matchId}`,
+  /** Pub/sub channel for one stand's chat (§11.4 point 5): `chat:<matchId>:<stand>`. */
+  chatChannel: (matchId: string, stand: string) => `${channelPrefix()}chat:${matchId}:${stand}`,
+  /** The start of every chat channel name, to tell them apart from `match:<id>`. */
+  chatChannelPrefix: () => `${channelPrefix()}chat:`,
+  /** The latest approved messages of one stand, newest first, sent to fans as they connect. */
+  chatRecent: (matchId: string, stand: string) => `chat:recent:${matchId}:${stand}`,
+  /** Stream of approved messages waiting to be written to MongoDB by the chat flushers. */
+  chatStream: () => "chat:stream",
+  /** Sliding window of one fan's chat messages in one match (§8 M5). */
+  chatRate: (matchId: string, userId: string) => `rl:chat:${matchId}:${userId}`,
+  /** A fan's stand in a match: they keep it after reconnecting (§11.4 point 5). */
+  standOf: (matchId: string, userId: string) => `stand:of:${matchId}:${userId}`,
+  /** Hash stand → fans connected to ONE copy. Expires if that copy stops reporting. */
+  standCounts: (matchId: string, instanceId: string) => `stand:count:${matchId}:${instanceId}`,
+  /** Sorted set of copies (score = last report, ms) whose stand counts are current. */
+  standCopies: (matchId: string) => `stand:copies:${matchId}`,
 } as const;

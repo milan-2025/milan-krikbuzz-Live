@@ -118,9 +118,17 @@ describe("bowlNext", () => {
     expect(lastBall).toMatchObject({ cycle: 2, innings: 1, over: 0 });
     expect(lastBall?.battingTeam).toBe("DHK"); // the other team bats first in cycle 2
 
+    // Innings 2 goes "live" after its first ball, unless that ball already won the match
+    // (a one-over innings 1 can be very short): then it goes straight to "completed".
+    const secondInnings = await ballsCollection().countDocuments({ matchId, cycle: 1, innings: 2 });
     await expect
       .poll(() => statuses)
-      .toEqual(["innings_break:1:2", "live:1:2", "completed:1:2", "live:2:1"]);
+      .toEqual([
+        "innings_break:1:2",
+        ...(secondInnings > 1 ? ["live:1:2"] : []),
+        "completed:1:2",
+        "live:2:1",
+      ]);
     await subscriber.quit();
   });
 

@@ -9,8 +9,10 @@ import { verifyToken } from "./src/server/lib/auth";
 import { isShuttingDown } from "./src/server/lib/lifecycle";
 import { closeRedis, connectRedis, createRedisConnection, getRedis } from "./src/server/lib/redis";
 import { ballPagesSince, refreshScoreboard, warmCache } from "./src/server/services/balls";
+import { ChatFlusher, recentChat } from "./src/server/services/chat";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
 import { PredictionFlusher } from "./src/server/services/prediction-flusher";
+import { reportStands, seatFan } from "./src/server/services/stands";
 import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 import { Hub } from "./src/server/ws/hub";
@@ -60,6 +62,15 @@ async function main(): Promise<void> {
     ballPages: (match, since) => ballPagesSince(match, since),
     identify: (token) => verifyToken(token)?.id ?? null,
     isShuttingDown,
+    seat: (matchId, userId) =>
+      seatFan(matchId, userId, true, {
+        redis: getRedis(),
+        instanceId: config.INSTANCE_ID,
+        standSize: config.CHAT_STAND_SIZE,
+      }),
+    recentChat: (matchId, stand) => recentChat(getRedis(), matchId, stand),
+    reportStands: (matchId, counts) =>
+      reportStands(getRedis(), matchId, config.INSTANCE_ID, counts),
     maxConnections: config.WS_MAX_CONNECTIONS_PER_COPY,
     acceptRatePerSec: config.WS_ACCEPT_RATE_PER_SEC,
   });
@@ -85,6 +96,10 @@ async function main(): Promise<void> {
   const flusher = new PredictionFlusher({ redis: getRedis(), consumer: config.INSTANCE_ID });
   flusher.start();
   onShutdown("flush predictions", () => flusher.stop());
+  // Approved chat messages are written to MongoDB with insertMany every 500 ms (§8 M5).
+  const chatFlusher = new ChatFlusher({ redis: getRedis(), consumer: config.INSTANCE_ID });
+  chatFlusher.start();
+  onShutdown("flush chat", () => chatFlusher.stop());
 
   // 6. Leader election: the simulator (and later the after-ball jobs) run only on the leader.
   if (config.SIM_ENABLED) {

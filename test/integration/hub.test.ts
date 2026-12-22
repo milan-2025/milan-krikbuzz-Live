@@ -1,9 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ServerMessage } from "@/shared/types";
 import { keys } from "@/server/lib/keys";
 import { createRedisConnection, getRedis } from "@/server/lib/redis";
+import { publishChat, recentChat } from "@/server/services/chat";
 import type { MatchDoc } from "@/server/services/matches";
+import { reportStands, seatFan, STAND_REPORT_EVERY_MS } from "@/server/services/stands";
 import {
   CLOSE_CATCH_UP_FAILED,
   CLOSE_SERVICE_RESTART,
@@ -41,6 +44,11 @@ async function startHub(overrides: Partial<HubOptions> = {}) {
     ballPages: async function* () {},
     identify: () => null,
     isShuttingDown: () => false,
+    // Most tests watch balls only: fans are never seated, so no `stand` message. The chat
+    // tests opt in with withStands().
+    seat: () => new Promise<never>(() => {}),
+    recentChat: async () => [],
+    reportStands: async () => {},
     maxConnections: 100,
     acceptRatePerSec: 100,
     ...overrides,
@@ -226,5 +234,104 @@ describe("Hub", () => {
       CLOSE_SERVICE_RESTART,
       CLOSE_SERVICE_RESTART,
     ]);
+  });
+});
+
+describe("Hub chat stands (§11.4 point 5)", () => {
+  let copy = 0;
+  /** Real Redis stands for this hub, as server.ts wires them, under a fresh copy name. */
+  const withStands = (standSize: number, instanceId = `hub-copy-${process.pid}-${++copy}`) =>
+    ({
+      seat: (matchId, userId) =>
+        seatFan(matchId, userId, true, { redis: getRedis(), instanceId, standSize }),
+      recentChat: (matchId, stand) => recentChat(getRedis(), matchId, stand),
+      reportStands: (matchId, counts) => reportStands(getRedis(), matchId, instanceId, counts),
+      identify: (token) => (token.startsWith("user-") ? token : null),
+    }) satisfies Partial<HubOptions>;
+
+  const isStand = (m: ServerMessage): m is Extract<ServerMessage, { type: "stand" }> =>
+    m.type === "stand";
+  const isChat = (m: ServerMessage): m is Extract<ServerMessage, { type: "chat" }> =>
+    m.type === "chat";
+  const say = (stand: string, text: string, userId = "user-x") =>
+    publishChat(getRedis(), { matchId: MATCH_ID, stand, userId, name: "Asha", text });
+
+  beforeEach(async () => {
+    const redis = getRedis();
+    const stale = await redis.keys(`*${MATCH_ID}*`);
+    if (stale.length > 0) await redis.del(...stale);
+  });
+
+  it("seats fans in stand A, counting them, and tells each fan right after connecting", async () => {
+    const { connect } = await startHub(withStands(10));
+    const first = await connect();
+    expect(await first.waitFor(isStand)).toEqual({ type: "stand", stand: "A", fans: 1 });
+    const second = await connect();
+    expect(await second.waitFor(isStand)).toEqual({ type: "stand", stand: "A", fans: 2 });
+  });
+
+  it("opens stand B when A is full, and a signed-in fan keeps their stand after reconnecting", async () => {
+    const { connect } = await startHub(withStands(1));
+    const asha = await connect({ matchId: MATCH_ID, token: "user-asha" });
+    expect((await asha.waitFor(isStand)).stand).toBe("A");
+    const ravi = await connect({ matchId: MATCH_ID, token: "user-ravi" });
+    expect((await ravi.waitFor(isStand)).stand).toBe("B");
+
+    asha.close();
+    const back = await connect({ matchId: MATCH_ID, token: "user-asha" });
+    expect((await back.waitFor(isStand)).stand).toBe("A");
+  });
+
+  it("sends chat only to its stand, in 500 ms batches, as { type, stand, messages }", async () => {
+    const { connect } = await startHub(withStands(1));
+    const inA = await connect();
+    await inA.waitFor(isStand);
+    const inB = await connect();
+    expect((await inB.waitFor(isStand)).stand).toBe("B");
+
+    const sent = await Promise.all([say("A", "one"), say("A", "two"), say("A", "three")]);
+    const batch = await inA.waitFor(isChat);
+    expect(batch.stand).toBe("A");
+    expect(batch.messages).toEqual(sent);
+    await sleep(800);
+    expect(inA.messages.filter(isChat)).toHaveLength(1);
+    expect(inB.messages.filter(isChat)).toHaveLength(0);
+  });
+
+  it("sends the stand's recent messages, oldest first, to a fan who connects", async () => {
+    const { connect } = await startHub(withStands(10));
+    const earlier = [await say("A", "first"), await say("A", "second")];
+    const socket = await connect();
+    await socket.waitFor(isStand);
+    expect((await socket.waitFor(isChat)).messages).toEqual(earlier);
+  });
+
+  it("counts fans across copies, and a fan who leaves drops out at the next report", async () => {
+    const a = await startHub(withStands(10));
+    const b = await startHub(withStands(10));
+    const onA = await a.connect();
+    await onA.waitFor(isStand);
+    const onB = await b.connect();
+    expect(await onB.waitFor(isStand)).toMatchObject({ stand: "A", fans: 2 });
+
+    // The report every 5s replaces each copy's counts with the sockets it really has.
+    onA.close();
+    await sleep(STAND_REPORT_EVERY_MS + 1_000);
+    const next = await b.connect();
+    expect(await next.waitFor(isStand)).toMatchObject({ stand: "A", fans: 2 });
+  });
+
+  it("still sends balls when seating fails", async () => {
+    const { connect } = await startHub({
+      seat: () => Promise.reject(new Error("redis down")),
+      ballPages: async function* () {
+        yield [ballJson(1)];
+      },
+    });
+    const socket = await connect();
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 1);
+    await publish(ball(2));
+    await socket.waitFor((m): m is typeof m => isBall(m) && m.seq === 2);
+    expect(socket.messages.some(isStand)).toBe(false);
   });
 });

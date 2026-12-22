@@ -1,3 +1,4 @@
+import { CHAT_KEPT_SECONDS } from "@/server/services/chat";
 import { getDb } from "./mongo";
 
 /** Idempotent; runs at every boot (architecture.md §11.5 "Database changes in deploys"). */
@@ -26,5 +27,12 @@ export async function ensureIndexes(): Promise<void> {
       .collection("scores")
       .createIndex({ matchId: 1, userId: 1 }, { unique: true, name: "one_per_fan" }),
     db.collection("scores").createIndex({ matchId: 1, points: -1 }, { name: "match_points" }),
+    // `chatMessages`: newest first per match, and deleted after 7 days (§12 "Data retention").
+    db
+      .collection("chatMessages")
+      .createIndex({ matchId: 1, createdAt: -1 }, { name: "match_recent" }),
+    db
+      .collection("chatMessages")
+      .createIndex({ createdAt: 1 }, { expireAfterSeconds: CHAT_KEPT_SECONDS, name: "ttl_7_days" }),
   ]);
 }

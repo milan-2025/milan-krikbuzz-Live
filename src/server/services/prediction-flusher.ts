@@ -1,9 +1,11 @@
-import { MongoBulkWriteError, type AnyBulkWriteOperation } from "mongodb";
+import type { AnyBulkWriteOperation } from "mongodb";
 import type { Redis } from "ioredis";
 import type { Bucket, Innings } from "@/shared/types";
 import { BUCKETS } from "@/shared/scoring";
 import { keys } from "@/server/lib/keys";
 import { logger } from "@/server/lib/logger";
+import { onlyDuplicateKeys } from "@/server/lib/mongo";
+import { entryFields, StreamGroup, type StreamEntry } from "@/server/lib/stream-group";
 import { withTimeout } from "@/server/lib/timeout";
 import { predictionsCollection, type PredictionDoc } from "./predictions";
 import { applyOverResult, parseOverResult, type OverRef } from "./scoring";
@@ -16,9 +18,6 @@ const MAX_BATCHES_PER_TICK = 20;
 /** Entries a crashed copy read but never acknowledged are taken over after this long. */
 const RECLAIM_IDLE_MS = 30_000;
 const WRITE_TIMEOUT_MS = 5_000;
-const DUPLICATE_KEY = 11000;
-
-type StreamEntry = [id: string, fields: string[]];
 
 export interface PredictionFlusherOptions {
   redis: Redis;
@@ -38,9 +37,16 @@ export class PredictionFlusher {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   private inFlight: Promise<void> = Promise.resolve();
-  private groupReady = false;
+  private readonly group: StreamGroup;
 
-  constructor(private readonly options: PredictionFlusherOptions) {}
+  constructor(private readonly options: PredictionFlusherOptions) {
+    this.group = new StreamGroup(
+      options.redis,
+      keys.predictionStream(),
+      FLUSH_GROUP,
+      options.consumer,
+    );
+  }
 
   start(): void {
     if (this.running) return;
@@ -60,16 +66,17 @@ export class PredictionFlusher {
   async flush(): Promise<number> {
     let written = 0;
     try {
-      await this.ensureGroup();
-      written += await this.writeBatch(await this.reclaim());
+      await this.group.ensure();
+      const reclaimIdle = this.options.reclaimIdleMs ?? RECLAIM_IDLE_MS;
+      written += await this.writeBatch(await this.group.reclaim(reclaimIdle, BATCH_SIZE));
       for (let i = 0; i < MAX_BATCHES_PER_TICK; i++) {
-        const entries = await this.readNew();
+        const entries = await this.group.readNew(BATCH_SIZE);
         if (entries.length === 0) break;
         written += await this.writeBatch(entries);
         if (entries.length < BATCH_SIZE) break;
       }
     } catch (error) {
-      if (error instanceof Error && error.message.includes("NOGROUP")) this.groupReady = false;
+      this.group.noteError(error);
       // Not acknowledged, so nothing is lost: the next tick (or another copy) retries.
       logger.error({ err: error }, "prediction flush failed");
     }
@@ -84,50 +91,6 @@ export class PredictionFlusher {
         () => this.schedule(),
       );
     }, this.options.intervalMs ?? FLUSH_INTERVAL_MS);
-  }
-
-  private async ensureGroup(): Promise<void> {
-    if (this.groupReady) return;
-    try {
-      // "0": also picks up entries added before the group existed.
-      await this.options.redis.xgroup(
-        "CREATE",
-        keys.predictionStream(),
-        FLUSH_GROUP,
-        "0",
-        "MKSTREAM",
-      );
-    } catch (error) {
-      if (!(error instanceof Error && error.message.includes("BUSYGROUP"))) throw error;
-    }
-    this.groupReady = true;
-  }
-
-  private async reclaim(): Promise<StreamEntry[]> {
-    const reply = (await this.options.redis.xautoclaim(
-      keys.predictionStream(),
-      FLUSH_GROUP,
-      this.options.consumer,
-      this.options.reclaimIdleMs ?? RECLAIM_IDLE_MS,
-      "0-0",
-      "COUNT",
-      BATCH_SIZE,
-    )) as [string, StreamEntry[], ...unknown[]];
-    return reply[1] ?? [];
-  }
-
-  private async readNew(): Promise<StreamEntry[]> {
-    const reply = (await this.options.redis.xreadgroup(
-      "GROUP",
-      FLUSH_GROUP,
-      this.options.consumer,
-      "COUNT",
-      BATCH_SIZE,
-      "STREAMS",
-      keys.predictionStream(),
-      ">",
-    )) as Array<[stream: string, entries: StreamEntry[]]> | null;
-    return reply?.[0]?.[1] ?? [];
   }
 
   /**
@@ -181,26 +144,14 @@ export class PredictionFlusher {
       await this.settleScoredOvers([...overs.values()]);
     }
 
-    const ids = entries.map(([id]) => id);
-    await this.options.redis
-      .multi()
-      .xack(keys.predictionStream(), FLUSH_GROUP, ...ids)
-      .xdel(keys.predictionStream(), ...ids)
-      .exec();
+    await this.group.ackAndDelete(entries.map(([id]) => id));
     return operations.length;
   }
 }
 
-function onlyDuplicateKeys(error: unknown): boolean {
-  if (!(error instanceof MongoBulkWriteError)) return false;
-  const writeErrors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
-  return writeErrors.length > 0 && writeErrors.every((e) => e.code === DUPLICATE_KEY);
-}
-
 /** A stream entry's flat [field, value, …] list → the MongoDB document, or null if broken. */
 export function toDoc(fields: string[]): PredictionDoc | null {
-  const map = new Map<string, string>();
-  for (let i = 0; i + 1 < fields.length; i += 2) map.set(fields[i]!, fields[i + 1]!);
+  const map = entryFields(fields);
   const cycle = Number(map.get("cycle"));
   const innings = Number(map.get("innings"));
   const over = Number(map.get("over"));
