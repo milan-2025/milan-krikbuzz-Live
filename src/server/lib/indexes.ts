@@ -14,5 +14,12 @@ export async function ensureIndexes(): Promise<void> {
         { matchId: 1, cycle: 1, innings: 1, over: 1 },
         { name: "match_cycle_innings_over" },
       ),
+    // One prediction per fan per over (§5): the safety net behind HSETNX.
+    db
+      .collection("predictions")
+      .createIndex(
+        { matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 },
+        { unique: true, name: "one_per_fan_per_over" },
+      ),
   ]);
 }

@@ -24,7 +24,7 @@ correctness-critical algorithm).
 | 13 ✅ | **Live tab (phone)** [§13.6]: score header, batters/bowler, over chips, commentary feed, connection pill, bottom tabs, motion, `aria-live` | M | watch the score tick live; kill server → "Reconnecting…" |
 | 14 ✅ | **Match centre (desktop) + theme toggle** [§13.6]: ≥1024px layout, scorecard, side-panel slots, dark toggle | M | resize browser; toggle theme |
 | 15 ✅ | **Auth UI** [§13.3/6]: create account / sign in sheet, errors inline, token storage, "sign in when needed" | M | sign up, sign in, wrong password, duplicate email |
-| 16 | **Predictions server** [§13.7]: Lua lock+HSETNX, `POST /predictions` (201/409/423/400), 1s Mongo flusher, `predictions` WS messages | H | contract tests; curl a prediction |
+| 16 ✅ | **Predictions server** [§13.7]: Lua lock+HSETNX, `POST /predictions` (201/409/423/400), 1s Mongo flusher, `predictions` WS messages | H | contract tests; curl a prediction |
 | 17 | **Scoring + leaderboard** [§13.7]: idempotent over scoring, `ZINCRBY`, ties, `scores` persistence, `GET /leaderboard`, throttled WS broadcast | H | predict, wait an over, see points |
 | 18 | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |
 | 19 | **Chat server** [§13.8]: stands, `POST /chat`, sliding-window rate limit, local moderation, publish + 500 ms batches, `insertMany` flusher, TTL | M | contract tests (201/422/429) |
@@ -67,6 +67,11 @@ layout and screen content only where `architecture.md` says nothing.
 5. **Default theme.** Always light, whatever the system setting is. Dark only when the user turns
    it on with the toggle (phase 14), and that choice is saved. (User decision; `architecture.md`
    §10 updated to match.)
+6. **Predicting innings 2 before it opens (phase 16).** §6 has no code for this, so it is
+   `400 validation_error` ("That innings hasn't started yet"), not a new code. `423` stays for
+   overs that have started or are past, and for an innings (or cycle) that is over: the simulator
+   closes an innings before the ball that ends it is stored, and closes the old cycle before a
+   new one starts, so overs that will never be bowled can't be predicted.
 
 ## Local environment notes
 

@@ -10,6 +10,7 @@ import { isShuttingDown } from "./src/server/lib/lifecycle";
 import { closeRedis, connectRedis, createRedisConnection, getRedis } from "./src/server/lib/redis";
 import { ballPagesSince, refreshScoreboard, warmCache } from "./src/server/services/balls";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
+import { PredictionFlusher } from "./src/server/services/prediction-flusher";
 import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 import { Hub } from "./src/server/ws/hub";
@@ -78,6 +79,12 @@ async function main(): Promise<void> {
   });
 
   installProcessHandlers(server);
+
+  // Every copy flushes accepted predictions from Redis to MongoDB once a second (§8 M4).
+  // Registered after Mongo and Redis, so on shutdown it drains before they close.
+  const flusher = new PredictionFlusher({ redis: getRedis(), consumer: config.INSTANCE_ID });
+  flusher.start();
+  onShutdown("flush predictions", () => flusher.stop());
 
   // 6. Leader election: the simulator (and later the after-ball jobs) run only on the leader.
   if (config.SIM_ENABLED) {

@@ -137,6 +137,20 @@ export interface BallMessage {
 
 export type PredictionState = "open" | "locked" | "scored";
 
+/** A prediction as the API returns it (`POST /predictions` → `prediction`). */
+export interface PublicPrediction {
+  matchId: string;
+  cycle: number;
+  innings: Innings;
+  /** 0-based over index: `5` is shown to fans as "Over 6" (§8 M4). */
+  over: number;
+  userId: string;
+  bucket: Bucket;
+  status: PredictionState;
+  points: number | null;
+  createdAt: string;
+}
+
 export interface LeaderboardRow {
   rank: number;
   userId: string;

@@ -27,4 +27,12 @@ export const keys = {
   /** Set before an over's first delivery is written; predictions for it are then locked (§8 M4). */
   overStarted: (matchId: string, cycle: number, innings: Innings, over: number) =>
     `over:started:${matchId}:${cycle}:${innings}:${over}`,
+  /** Set before the delivery that ends an innings is written; no more predictions for it. */
+  inningsClosed: (matchId: string, cycle: number, innings: Innings) =>
+    `innings:closed:${matchId}:${cycle}:${innings}`,
+  /** Hash userId → bucket for one over (§8 M4). Scoring reads this, never MongoDB. */
+  predictions: (matchId: string, cycle: number, innings: Innings, over: number) =>
+    `pred:${matchId}:${cycle}:${innings}:${over}`,
+  /** Stream of accepted predictions waiting to be written to MongoDB by the flushers. */
+  predictionStream: () => "pred:stream",
 } as const;
