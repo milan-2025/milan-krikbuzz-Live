@@ -129,6 +129,14 @@ export class MatchFeed {
 
   private connect(): void {
     if (!this.running) return;
+    if (!this.isOnline()) {
+      // The browser says there is no network: no socket until it says "online" (or the slow
+      // retry finds it back). Nothing moves while offline; the saved score stays on screen.
+      this.setState("offline");
+      clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => this.connect(), BACKOFF_MAX_MS);
+      return;
+    }
     this.setState(this.attempt === 0 ? "connecting" : "reconnecting");
     const socket = (this.options.createSocket ?? browserSocket)(this.url());
     this.socket = socket;
@@ -143,6 +151,7 @@ export class MatchFeed {
     socket.onmessage = (event) => {
       if (socket !== this.socket) return;
       this.lastMessageAt = this.now();
+      this.setState("live"); // a message means the connection works, whatever was said before
       this.handle(event.data);
     };
     socket.onerror = () => {
@@ -196,7 +205,11 @@ export class MatchFeed {
 
   /** The phone came back online: try straight away instead of waiting out the backoff. */
   private reconnectNow(): void {
-    if (!this.running || this.socket) return;
+    if (!this.running) return;
+    if (this.socket) {
+      if (this.socket.readyState === OPEN) this.setState("live");
+      return; // still connecting: its open or close decides
+    }
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => this.connect(), this.random() * 1_000);
   }

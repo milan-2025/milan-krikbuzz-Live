@@ -173,8 +173,11 @@ describe("MatchFeed", () => {
     expect(retryDelay(20, () => 0)).toBe(0);
   });
 
-  it("says Offline when the phone has no network", () => {
-    startFeed({ isOnline: () => false });
+  it("says Offline when the connection drops and the phone has no network", () => {
+    let online = true;
+    startFeed({ isOnline: () => online });
+    current().open();
+    online = false;
     current().drop();
     expect(states.at(-1)).toBe("offline");
   });
@@ -200,6 +203,29 @@ describe("MatchFeed", () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(sockets.length).toBeGreaterThan(1);
       expect(current().url).toContain("since=");
+      current().open();
+      expect(states.at(-1)).toBe("live");
+    } finally {
+      feed.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens no socket while the browser says offline, and connects once it is back", async () => {
+    const browser = new EventTarget();
+    vi.stubGlobal("window", browser);
+    let online = false;
+    try {
+      startFeed({ isOnline: () => online });
+      expect(sockets).toHaveLength(0);
+      expect(states.at(-1)).toBe("offline");
+      await vi.advanceTimersByTimeAsync(60_000); // slow retries while still offline
+      expect(sockets).toHaveLength(0);
+
+      online = true;
+      browser.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sockets).toHaveLength(1);
       current().open();
       expect(states.at(-1)).toBe("live");
     } finally {
