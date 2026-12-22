@@ -13,6 +13,7 @@ import {
   resultLine,
   type Question,
 } from "@/client/predict";
+import { OFFLINE_PREDICT } from "@/client/offline-store";
 import type { Session } from "@/client/session";
 import { toHumanOver } from "@/shared/overs";
 import type { Scoreboard } from "@/shared/scoreboard";
@@ -52,6 +53,7 @@ export function PredictPanel({
   active,
   leaderboardPush,
   scoredPush,
+  offline = false,
 }: {
   match: PublicMatch;
   deliveries: readonly Delivery[];
@@ -62,6 +64,8 @@ export function PredictPanel({
   active: boolean;
   leaderboardPush: LeaderboardPush | null;
   scoredPush: ScoredPush | null;
+  /** No network: guessing needs the server, so the buttons wait (with a note). */
+  offline?: boolean;
 }) {
   const { session, requireSignIn, signOut } = useAuth();
   const userId = session?.user.id ?? null;
@@ -115,6 +119,7 @@ export function PredictPanel({
   }
 
   function choose(bucket: Bucket) {
+    if (offline) return;
     requireSignIn({
       reason: "Join free to guess the runs in each over and climb the leaderboard.",
       onSignedIn: (signedIn) => void submit(bucket, signedIn),
@@ -141,6 +146,7 @@ export function PredictPanel({
         saved={saved?.bucket ?? (saved ? null : undefined)}
         busy={busy}
         feedback={shownFeedback}
+        offline={offline}
         onChoose={choose}
       />
       <YourOvers
@@ -167,6 +173,7 @@ function QuestionCard({
   saved,
   busy,
   feedback,
+  offline,
   onChoose,
 }: {
   match: PublicMatch;
@@ -176,6 +183,7 @@ function QuestionCard({
   saved: Bucket | null | undefined;
   busy: Bucket | null;
   feedback: Feedback | null;
+  offline: boolean;
   onChoose: (bucket: Bucket) => void;
 }) {
   if (question.kind === "none") {
@@ -221,11 +229,11 @@ function QuestionCard({
             <button
               key={bucket}
               type="button"
-              disabled={hasGuess || busy !== null}
+              disabled={hasGuess || busy !== null || offline}
               aria-pressed={chosen}
               onClick={() => onChoose(bucket)}
               className={`relative grid min-h-16 place-items-center rounded-2xl px-2 text-center text-base leading-tight font-extrabold shadow-card transition-[transform,opacity] active:scale-95 ${ANSWER_STYLE[bucket]} ${
-                chosen ? "animate-pop ring-4 ring-ink/25" : hasGuess ? "opacity-40" : ""
+                chosen ? "animate-pop ring-4 ring-ink/25" : hasGuess || offline ? "opacity-40" : ""
               } ${busy === bucket ? "animate-pulse" : ""}`}
             >
               {label}
@@ -241,15 +249,17 @@ function QuestionCard({
       </div>
 
       <p role="status" className="mt-3 min-h-6 text-sm font-semibold">
-        {feedback?.kind === "too_late"
-          ? "Too late — this over has started. Try the next one!"
-          : feedback?.kind === "error"
-            ? feedback.message
-            : hasGuess
-              ? saved
-                ? `Your guess is saved ✅ ${answerLabel(saved)} runs`
-                : "Your guess for this over is already saved ✅"
-              : ""}
+        {offline && !hasGuess
+          ? OFFLINE_PREDICT
+          : feedback?.kind === "too_late"
+            ? "Too late — this over has started. Try the next one!"
+            : feedback?.kind === "error"
+              ? feedback.message
+              : hasGuess
+                ? saved
+                  ? `Your guess is saved ✅ ${answerLabel(saved)} runs`
+                  : "Your guess for this over is already saved ✅"
+                : ""}
       </p>
       <p className="text-xs text-ink-muted">
         10 points if you&apos;re right, 3 if you&apos;re one range away.

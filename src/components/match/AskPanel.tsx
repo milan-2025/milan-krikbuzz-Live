@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ASK_MAX_LENGTH, isAsking, type AskExchange } from "@/client/ask";
+import { OFFLINE_ASK } from "@/client/offline-store";
 
 /**
  * The Ask AI tab / desktop panel (§10 Screens: Ask AI): example chips, a question box and the
@@ -15,6 +16,7 @@ export function AskPanel({
   onAsk,
   onRetry,
   focusRequest = 0,
+  offline = false,
 }: {
   exchanges: readonly AskExchange[];
   examples: readonly string[];
@@ -24,11 +26,14 @@ export function AskPanel({
   onRetry: (id: number) => void;
   /** Bumped to move focus to the question box (the floating "Ask AI" button on desktop). */
   focusRequest?: number;
+  /** No network: asking needs the server, so the box, chips and "Try again" wait. */
+  offline?: boolean;
 }) {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const asking = isAsking(exchanges);
+  const blocked = asking || offline;
 
   useEffect(() => {
     if (focusRequest === 0) return;
@@ -37,7 +42,7 @@ export function AskPanel({
   }, [focusRequest]);
 
   function ask(question: string) {
-    if (asking || !question.trim()) return;
+    if (blocked || !question.trim()) return;
     onAsk(question);
     if (question === text) setText("");
   }
@@ -60,7 +65,7 @@ export function AskPanel({
         </div>
       </header>
 
-      <Thread exchanges={exchanges} onRetry={onRetry} />
+      <Thread exchanges={exchanges} onRetry={onRetry} offline={offline} />
 
       <div className="border-t border-line px-5 pt-3 pb-5">
         <p className="mb-2 text-sm font-bold text-ink-muted" id="ask-examples">
@@ -75,7 +80,7 @@ export function AskPanel({
             <button
               key={question}
               type="button"
-              disabled={asking}
+              disabled={blocked}
               onClick={() => ask(question)}
               className="inline-flex min-h-12 shrink-0 items-center rounded-full border border-line bg-surface-raised px-4 text-sm font-bold whitespace-nowrap shadow-card transition-transform active:scale-95 disabled:opacity-50"
             >
@@ -92,24 +97,27 @@ export function AskPanel({
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={ASK_MAX_LENGTH}
+              disabled={offline}
               placeholder="Your question"
               autoComplete="off"
               enterKeyHint="send"
-              className="min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:border-focus"
+              className="min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:border-focus disabled:cursor-not-allowed disabled:opacity-60"
             />
           </label>
           <button
             type="submit"
-            disabled={asking || text.trim() === ""}
+            disabled={blocked || text.trim() === ""}
             className="btn btn-primary shrink-0 px-5 disabled:opacity-50"
           >
             {signedIn === false ? "Join & ask" : "Ask"}
           </button>
         </form>
         <p className="mt-2 text-xs text-ink-muted">
-          {signedIn === false
-            ? "Asking needs a free account. Watching never does."
-            : "In English, Hindi or Hinglish. Up to 10 questions a minute."}
+          {offline
+            ? OFFLINE_ASK
+            : signedIn === false
+              ? "Asking needs a free account. Watching never does."
+              : "In English, Hindi or Hinglish. Up to 10 questions a minute."}
         </p>
       </div>
     </section>
@@ -119,9 +127,11 @@ export function AskPanel({
 function Thread({
   exchanges,
   onRetry,
+  offline,
 }: {
   exchanges: readonly AskExchange[];
   onRetry: (id: number) => void;
+  offline: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const last = exchanges.at(-1);
@@ -163,7 +173,7 @@ function Thread({
           </p>
           <div className="flex items-end gap-2">
             <AiAvatar small />
-            <Answer exchange={exchange} onRetry={onRetry} />
+            <Answer exchange={exchange} onRetry={onRetry} offline={offline} />
           </div>
         </div>
       ))}
@@ -171,7 +181,15 @@ function Thread({
   );
 }
 
-function Answer({ exchange, onRetry }: { exchange: AskExchange; onRetry: (id: number) => void }) {
+function Answer({
+  exchange,
+  onRetry,
+  offline,
+}: {
+  exchange: AskExchange;
+  onRetry: (id: number) => void;
+  offline: boolean;
+}) {
   const bubble =
     "max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface-raised px-4 py-3 shadow-card";
 
@@ -200,7 +218,8 @@ function Answer({ exchange, onRetry }: { exchange: AskExchange; onRetry: (id: nu
           <button
             type="button"
             onClick={() => onRetry(exchange.id)}
-            className="btn btn-secondary mt-2 min-h-11 text-sm"
+            disabled={offline}
+            className="btn btn-secondary mt-2 min-h-11 text-sm disabled:opacity-50"
           >
             Try again
           </button>

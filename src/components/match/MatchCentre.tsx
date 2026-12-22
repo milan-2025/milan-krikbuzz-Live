@@ -336,6 +336,8 @@ export function MatchCentre({
   }, [feed, commentary, scoreboard, summaries]);
 
   const aiWritten = Object.keys(commentary).length > 0;
+  /** No network (the pill says Offline): actions that need the server wait. */
+  const offline = feedState === "offline";
   const chasing =
     scoreboard.innings === 2 && scoreboard.cards[1]
       ? teamName(match, scoreboard.cards[1].battingTeam)
@@ -349,6 +351,7 @@ export function MatchCentre({
       onAsk={ask}
       onRetry={retryAsk}
       focusRequest={askFocus}
+      offline={offline}
     />
   );
   // On phones only the chosen tab shows; on desktop both side panels always show.
@@ -366,7 +369,7 @@ export function MatchCentre({
         pulse={celebration?.kind === "wicket"}
       />
 
-      {feedState === "offline" && (
+      {offline && (
         <div className="mx-auto max-w-3xl px-4 pt-4 lg:max-w-7xl">
           <p
             role="status"
@@ -389,6 +392,7 @@ export function MatchCentre({
             active={tab === "predict" || isDesktop}
             leaderboardPush={leaderboardPush}
             scoredPush={scoredPush}
+            offline={offline}
           />
         </aside>
 
@@ -405,6 +409,7 @@ export function MatchCentre({
                 askPanel
               ) : (
                 <LiveAskBox
+                  offline={offline}
                   onAsk={(question) => {
                     setTab("ask");
                     ask(question);

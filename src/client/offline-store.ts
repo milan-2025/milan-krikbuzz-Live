@@ -73,6 +73,10 @@ export function isNewer(snapshot: MatchSnapshot | null, page: { lastSeq: number 
   return snapshot !== null && snapshot.lastSeq > page.lastSeq;
 }
 
+/** Shown where an action needs the server while the browser is offline. */
+export const OFFLINE_PREDICT = "You're offline. Guesses open again when you're back online.";
+export const OFFLINE_ASK = "You're offline. You can ask again when you're back online.";
+
 /** "You're offline. Showing the last score from 10:42 AM." */
 export function offlineBanner(savedAt: number, locale?: string): string {
   const time = new Date(savedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });

@@ -4,13 +4,20 @@ import { useState } from "react";
 import { ASK_MAX_LENGTH } from "@/client/ask";
 
 /** The phone Live tab's ask box (design, phone page 2): one line, then the Ask tab takes over. */
-export function LiveAskBox({ onAsk }: { onAsk: (question: string) => void }) {
+export function LiveAskBox({
+  onAsk,
+  offline = false,
+}: {
+  onAsk: (question: string) => void;
+  /** No network: asking needs the server, so the box waits. */
+  offline?: boolean;
+}) {
   const [text, setText] = useState("");
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!text.trim()) return;
+        if (offline || !text.trim()) return;
         onAsk(text);
         setText("");
       }}
@@ -23,15 +30,16 @@ export function LiveAskBox({ onAsk }: { onAsk: (question: string) => void }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={ASK_MAX_LENGTH}
-          placeholder="Ask anything about this match"
+          disabled={offline}
+          placeholder={offline ? "You're offline right now" : "Ask anything about this match"}
           autoComplete="off"
           enterKeyHint="send"
-          className="min-h-12 w-full rounded-xl bg-transparent px-2 text-base"
+          className="min-h-12 w-full rounded-xl bg-transparent px-2 text-base disabled:cursor-not-allowed"
         />
       </label>
       <button
         type="submit"
-        disabled={text.trim() === ""}
+        disabled={offline || text.trim() === ""}
         className="btn btn-primary shrink-0 px-4 disabled:opacity-50"
       >
         Ask
