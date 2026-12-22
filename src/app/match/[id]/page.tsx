@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { MatchCentre } from "@/components/match/MatchCentre";
+import { OfflineAwareMatch } from "@/components/match/OfflineAwareMatch";
 import { aiCommentaryFor } from "@/server/ai/commentary";
 import { summariesFor } from "@/server/ai/summary";
 import { breakUntil } from "@/server/sim/controls";
@@ -10,6 +10,11 @@ import { matchIdSchema } from "@/shared/schemas";
 import type { BallMessage } from "@/shared/types";
 
 export const dynamic = "force-dynamic";
+
+/** This page is rendered once per request, so its data is the live score as of now. */
+function renderTime(): number {
+  return Date.now();
+}
 
 /** How many recent balls the feed starts with. */
 const FEED_START = 30;
@@ -71,7 +76,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         });
 
   return (
-    <MatchCentre
+    <OfflineAwareMatch
       // A fresh render (e.g. after a resync) starts the live view again from the new data.
       key={`${match.cycle}:${match.lastSeq}`}
       match={toPublicMatch(match)}
@@ -81,6 +86,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       summaries={summaries}
       resumesAt={resumesAt}
       lastSeq={match.lastSeq}
+      savedAt={renderTime()}
     />
   );
 }

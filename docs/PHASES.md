@@ -34,7 +34,7 @@ correctness-critical algorithm).
 | 23 ✅ | **Ask route** [§13.9]: tool selection, number guard + retry + template, refusal, rate limit, 8s timeout | H | curl questions incl. "will it rain?" |
 | 24 ✅ | **Ask tab UI** [§13.9]: example chips, answer bubbles (no tables: decision 9), Live-tab ask box, desktop panel | M | ask in the browser |
 | 25 ✅ | **Innings summary** [§13.10]: facts → LLM → 3 highlights (guarded), template fallback, feed card | M | `/simulate` to end an innings |
-| 26 | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | install app; go offline in DevTools |
+| 26 ✅ | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | `pnpm preview` → install app; go offline in DevTools |
 | 27 | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | allow notifications, force a wicket |
 | 28 | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | speak a question in Chrome |
 | 29 | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
@@ -103,3 +103,9 @@ layout and screen content only where `architecture.md` says nothing.
 - MongoDB 8.3 is installed as a Windows service on :27017 (standalone). The dev compose MongoDB
   uses **:27018** so the two don't clash.
 - Redis comes from Docker Desktop (`docker-compose.dev.yml`).
+- **PWA (phase 26).** The service worker is registered only in production builds, so `pnpm dev`
+  never serves pages from a cache. To try installing and offline mode run **`pnpm preview`**: it
+  builds into `.next-preview` and serves it on http://localhost:3100 with the same `.env` (so it
+  can run next to `pnpm dev`). Service workers need `localhost` or HTTPS, so a phone on the LAN
+  (`http://192.168…`) gets no offline mode. The worker never caches `/api` or `/ws`; the offline
+  score comes from IndexedDB (`krikbuzz` → `snapshots`, the 5 most recent matches).

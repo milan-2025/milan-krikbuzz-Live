@@ -18,6 +18,12 @@ import { EMPTY_CHAT, withMessages, withStand, type ChatState } from "@/client/ch
 import { scoreAnnouncement, withSummaries, type InningsSummaryView } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
 import { useIsDesktop } from "@/client/media";
+import {
+  makeSnapshot,
+  offlineBanner,
+  snapshotHeadline,
+  snapshotStore,
+} from "@/client/offline-store";
 import { MatchFeed, type FeedState } from "@/client/ws";
 import type { BallMessage, Delivery, MatchStatus, PublicMatch } from "@/shared/types";
 import { AtTheCrease } from "./AtTheCrease";
@@ -55,6 +61,8 @@ type LiveView = "commentary" | "scorecard";
 
 /** Keep the feed light on low-end phones. */
 const FEED_LIMIT = 60;
+/** Updates arrive in bursts (ball, then commentary): save once they settle. */
+const SAVE_AFTER_MS = 500;
 /** Only celebrate balls that just happened, not ones replayed while catching up. */
 const CELEBRATE_IF_YOUNGER_MS = 10_000;
 
@@ -72,6 +80,8 @@ export interface MatchCentreProps {
   summaries?: InningsSummaryView[];
   /** The latest stored seq when the page was rendered. */
   lastSeq: number;
+  /** When this data was the live score (epoch ms): the page render, or a saved snapshot. */
+  savedAt: number;
 }
 
 /**
@@ -86,6 +96,7 @@ export function MatchCentre({
   summaries: initialSummaries = [],
   resumesAt: initialResumesAt = null,
   lastSeq,
+  savedAt: initialSavedAt,
 }: MatchCentreProps) {
   const router = useRouter();
   const [live] = useState(
@@ -107,6 +118,7 @@ export function MatchCentre({
   const [summaries, setSummaries] = useState<InningsSummaryView[]>(initialSummaries);
   const [resumesAt, setResumesAt] = useState<number | null>(initialResumesAt);
   const [feedState, setFeedState] = useState<FeedState>("connecting");
+  const [savedAt, setSavedAt] = useState(initialSavedAt);
   const [celebration, setCelebration] = useState<{ kind: CelebrationKind; seq: number } | null>(
     null,
   );
@@ -283,6 +295,32 @@ export function MatchCentre({
     };
   }, [live, match, lastSeq, router]);
 
+  // §13.11 Extra 2: while connected, every update is saved for the offline scorecard.
+  useEffect(() => {
+    if (feedState !== "live") return;
+    const timer = setTimeout(() => {
+      const snapshot = makeSnapshot(
+        {
+          matchId: match.id,
+          match: { ...match, status, cycle: live.cycle, currentInnings: scoreboard.innings },
+          deliveries: [...live.balls],
+          feed,
+          commentary,
+          summaries,
+          lastSeq: Math.max(lastSeq, scoreboard.lastSeq),
+          headline: snapshotHeadline(match, scoreboard),
+        },
+        Date.now(),
+      );
+      void snapshotStore()
+        .save(snapshot)
+        .then((saved) => {
+          if (saved) setSavedAt(snapshot.savedAt);
+        });
+    }, SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [feedState, match, status, live, scoreboard, feed, commentary, summaries, lastSeq]);
+
   const items = useMemo<FeedEntry[]>(() => {
     const out = new Map(
       scoreboard.cards.flatMap((card) =>
@@ -327,6 +365,18 @@ export function MatchCentre({
         feedState={feedState}
         pulse={celebration?.kind === "wicket"}
       />
+
+      {feedState === "offline" && (
+        <div className="mx-auto max-w-3xl px-4 pt-4 lg:max-w-7xl">
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-2xl border border-line bg-surface-sunken px-4 py-3 text-sm font-semibold text-ink"
+          >
+            <span aria-hidden="true">📴</span>
+            {offlineBanner(savedAt)}
+          </p>
+        </div>
+      )}
 
       <main className="mx-auto max-w-3xl px-4 py-4 lg:grid lg:max-w-7xl lg:grid-cols-[18rem_minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
         <aside className={`${shown("predict")} lg:order-1`} aria-label="Predict and leaderboard">

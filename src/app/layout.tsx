@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { THEME_BOOT_SCRIPT } from "@/client/theme-script";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import "./globals.css";
 
 // One self-hosted font (§10 Performance): Inter, variable weight, Latin subset.
@@ -16,6 +17,9 @@ const inter = localFont({
 export const metadata: Metadata = {
   title: "Krikbuzz Live",
   description: "Live cricket scores, ball by ball, with AI commentary.",
+  applicationName: "Krikbuzz Live",
+  // iPhone "Add to Home Screen" opens it full screen too (§13.11 Extra 2).
+  appleWebApp: { capable: true, title: "Krikbuzz", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -33,7 +37,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <ServiceWorker>
+          <AuthProvider>{children}</AuthProvider>
+        </ServiceWorker>
       </body>
     </html>
   );
