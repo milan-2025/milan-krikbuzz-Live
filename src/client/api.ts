@@ -5,6 +5,7 @@ import type {
   ChatInput,
   LoginInput,
   PredictionInput,
+  PushSubscribeInput,
   SignupInput,
 } from "@/shared/schemas";
 import type {
@@ -76,6 +77,8 @@ export interface ApiClient {
   chat(id: string, input: ChatInput, options: RequestOptions): Promise<ChatMessage>;
   /** Asks the AI about this match. Allows a little over the server's 8 s budget. */
   ask(id: string, input: AskInput, options: RequestOptions): Promise<string>;
+  /** Saves this browser's push subscription for a match's wicket alerts (§13.11 Extra 1). */
+  pushSubscribe(input: PushSubscribeInput, options?: RequestOptions): Promise<void>;
   /** Admin only (decision 8). */
   adminSettings(options: RequestOptions): Promise<AdminSettings>;
   updateAdminSettings(input: AdminSettingsInput, options: RequestOptions): Promise<AdminSettings>;
@@ -185,6 +188,9 @@ export function createApiClient({
           ...options,
         })
       ).answer,
+    pushSubscribe: async (input, options) => {
+      await request<{ ok: true }>("POST", "/api/push/subscribe", input, options);
+    },
     adminSettings: async (options) =>
       (await request<{ settings: AdminSettings }>("GET", "/api/admin/settings", undefined, options))
         .settings,

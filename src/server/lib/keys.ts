@@ -67,6 +67,10 @@ export const keys = {
   chatRate: (matchId: string, userId: string) => `rl:chat:${matchId}:${userId}`,
   /** Ask: 10 questions a minute per user, across every match (§8 M6 b). */
   askRate: (userId: string) => `rl:ask:${userId}`,
+  /** Demo match: set for 2 minutes after a wicket push to one subscriber (§13.11 Extra 1). */
+  pushThrottle: (endpointId: string) => `push:throttle:${endpointId}`,
+  /** Push subscribe attempts per IP per minute. */
+  pushSubscribeRate: (ip: string) => `rl:push:${ip}`,
   /** A fan's stand in a match: they keep it after reconnecting (§11.4 point 5). */
   standOf: (matchId: string, userId: string) => `stand:of:${matchId}:${userId}`,
   /** Hash stand → fans connected to ONE copy. Expires if that copy stops reporting. */

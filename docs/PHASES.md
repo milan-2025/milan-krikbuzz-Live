@@ -35,7 +35,7 @@ correctness-critical algorithm).
 | 24 ✅ | **Ask tab UI** [§13.9]: example chips, answer bubbles (no tables: decision 9), Live-tab ask box, desktop panel | M | ask in the browser |
 | 25 ✅ | **Innings summary** [§13.10]: facts → LLM → 3 highlights (guarded), template fallback, feed card | M | `/simulate` to end an innings |
 | 26 ✅ | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | `pnpm preview` → install app; go offline in DevTools |
-| 27 | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | allow notifications, force a wicket |
+| 27 ✅ | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | `pnpm preview` → 🔔 on the match page, allow, force a wicket |
 | 28 | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | speak a question in Chrome |
 | 29 | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
 | 30 | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
@@ -62,7 +62,9 @@ layout and screen content only where `architecture.md` says nothing.
 3. **"Notify me" on upcoming matches (phase 12).** Shown, and backed by web push: tapping it asks
    for notification permission and subscribes through `POST /api/push/subscribe` with that match's
    id. Phase 12 shows the button; phase 27 makes it subscribe, because web push needs the service
-   worker from phase 26. Until then a tap explains that alerts are coming soon.
+   worker from phase 26. Until then a tap explains that alerts are coming soon. Phase 27: done.
+   Home lists no upcoming match yet, so its "Notify me" follows the live (demo) match: the fan
+   gets that match's wicket alerts. Once upcoming matches exist it uses the first of them.
 4. **Tab label.** `architecture.md`: **Live · Predict · Chat · Ask AI**.
 5. **Default theme.** Always light, whatever the system setting is. Dark only when the user turns
    it on with the toggle (phase 14), and that choice is saved. (User decision; `architecture.md`
@@ -109,3 +111,9 @@ layout and screen content only where `architecture.md` says nothing.
   can run next to `pnpm dev`). Service workers need `localhost` or HTTPS, so a phone on the LAN
   (`http://192.168…`) gets no offline mode. The worker never caches `/api` or `/ws`; the offline
   score comes from IndexedDB (`krikbuzz` → `snapshots`, the 5 most recent matches).
+- **Wicket push (phase 27).** `.env` needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+  `VAPID_SUBJECT` (mailto:…) and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the same public key, built into
+  the page). Make a pair with `npx web-push generate-vapid-keys`. Without keys push is simply
+  off. Tests always run with no keys and a fake sender. Like offline mode, alerts need the
+  production build (`pnpm preview`). Only the browsers' push services are accepted as
+  endpoints (FCM, Mozilla, Windows, Apple), so the server can't be made to call other sites.

@@ -42,3 +42,61 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+/** A wicket alert (§13.11 Extra 1), sent by src/server/services/push.ts. */
+interface PushMessage {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+}
+
+function readPush(event: PushEvent): PushMessage | null {
+  try {
+    const data = event.data?.json() as Partial<PushMessage> | undefined;
+    if (!data || typeof data.body !== "string") return null;
+    // Only ever open a page of this site.
+    const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
+    return {
+      title: typeof data.title === "string" ? data.title : "Krikbuzz Live",
+      body: data.body,
+      url,
+      tag: typeof data.tag === "string" ? data.tag : "krikbuzz",
+    };
+  } catch {
+    return null;
+  }
+}
+
+self.addEventListener("push", (event) => {
+  const message = readPush(event);
+  if (!message) return;
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      tag: message.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: message.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = (event.notification.data as { url?: string } | null)?.url ?? "/";
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const same = open.find((client) => client.url === target);
+      if (same) return same.focus();
+      const any = open[0];
+      if (any) {
+        await any.navigate(target).catch(() => null);
+        return any.focus();
+      }
+      return self.clients.openWindow(target);
+    })(),
+  );
+});

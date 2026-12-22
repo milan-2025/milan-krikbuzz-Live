@@ -2,7 +2,7 @@ import type { MatchSummary } from "@/client/api";
 import { AppHeader } from "@/components/AppHeader";
 import { DuringAMatch } from "@/components/DuringAMatch";
 import { LiveMatchCard } from "@/components/LiveMatchCard";
-import { NotifyMeButton } from "@/components/NotifyMeButton";
+import { WicketAlertButton } from "@/components/WicketAlertButton";
 import { getBallJsonsSince, getScoreboard } from "@/server/services/balls";
 import { listMatches, toPublicMatch } from "@/server/services/matches";
 import type { BallMessage } from "@/shared/types";
@@ -38,6 +38,7 @@ export default async function HomePage() {
   // The demo loops, so a "finished" demo restarts at once: it still belongs under "Live now".
   const live = matches.filter((m) => m.summary.status !== "upcoming");
   const upcoming = matches.filter((m) => m.summary.status === "upcoming");
+  const alertMatch = upcoming[0] ?? live[0];
 
   return (
     <>
@@ -85,9 +86,16 @@ export default async function HomePage() {
                 </p>
               </>
             )}
-            <div className="mt-4">
-              <NotifyMeButton />
-            </div>
+            {/* Decision 3: "Notify me" subscribes to web push. With no other match listed it
+                follows the live one, so the fan hears about its wickets. */}
+            {alertMatch && (
+              <WicketAlertButton
+                className="mt-4"
+                label="Notify me"
+                matchId={alertMatch.summary.id}
+                matchName={`${alertMatch.summary.teamA.name} v ${alertMatch.summary.teamB.name}`}
+              />
+            )}
           </section>
           <DuringAMatch />
         </div>

@@ -24,6 +24,7 @@ import {
 } from "@/server/services/matches";
 import { enqueueCommentary } from "@/server/ai/commentary";
 import { enqueueInningsSummary } from "@/server/ai/summary";
+import { enqueueWicketPush } from "@/server/services/push";
 import { publishToMatch } from "@/server/services/publish";
 import { finalizeOver, scoreOver, voidOvers, type OverRef } from "@/server/services/scoring";
 import { clearBreak, startBreak } from "./controls";
@@ -156,6 +157,7 @@ export function bowlNext(matchId: string, forced?: OutcomeInput): Promise<Record
     const recorded = await recordBall(matchId, delivery);
     // The ball is stored and broadcast. Side jobs start now and are never awaited (§3 step 5).
     enqueueCommentary(recorded.message, recorded.scoreboard);
+    if (recorded.message.wicket) enqueueWicketPush(recorded.message, recorded.scoreboard);
     if (endsInnings) enqueueInningsSummary(matchId, delivery.cycle, delivery.innings);
     const firstOfInnings = !balls.some((b) => b.innings === delivery.innings);
     const resumesAt = await updateBreak(matchId, firstOfInnings, recorded.scoreboard);

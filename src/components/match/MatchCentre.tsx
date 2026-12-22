@@ -36,6 +36,7 @@ import { Scorecard } from "./Scorecard";
 import { LiveAskBox } from "./LiveAskBox";
 import { PredictPanel, type LeaderboardPush, type ScoredPush } from "./PredictPanel";
 import { useAuth } from "../auth/AuthProvider";
+import { WicketAlertButton } from "../WicketAlertButton";
 
 /** §10 Performance: the Chat tab's code loads only when it is first shown. */
 const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), {
@@ -404,6 +405,12 @@ export function MatchCentre({
           ) : (
             <>
               <AtTheCrease scoreboard={scoreboard} />
+              <WicketAlertButton
+                className="card px-4 pt-3 pb-1"
+                matchId={match.id}
+                matchName={`${match.teamA.name} v ${match.teamB.name}`}
+                offline={offline}
+              />
               {/* Desktop: the whole Ask panel sits here. Phones: one line that opens the tab. */}
               {isDesktop ? (
                 askPanel

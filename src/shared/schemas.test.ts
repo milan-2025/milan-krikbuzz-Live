@@ -176,18 +176,41 @@ describe("simulateSchema", () => {
 });
 
 describe("pushSubscribeSchema", () => {
-  it("accepts a browser push subscription", () => {
-    expect(
-      pushSubscribeSchema.safeParse({
-        matchId: "demo",
-        subscription: {
-          endpoint: "https://push.example.com/abc",
-          keys: { p256dh: "key", auth: "auth" },
-        },
-      }).success,
-    ).toBe(true);
+  const body = (endpoint: string, keys = { p256dh: "key", auth: "auth" }) => ({
+    matchId: "demo",
+    subscription: { endpoint, expirationTime: null, keys },
+  });
+
+  it("accepts subscriptions from the browsers' push services", () => {
+    for (const endpoint of [
+      "https://fcm.googleapis.com/fcm/send/abc",
+      "https://updates.push.services.mozilla.com/wpush/v2/abc",
+      "https://wns2-par02p.notify.windows.com/w/?token=abc",
+      "https://web.push.apple.com/QABC",
+    ]) {
+      expect(pushSubscribeSchema.safeParse(body(endpoint)).success, endpoint).toBe(true);
+    }
+  });
+
+  it("refuses any other address, so the server can't be pointed at another site", () => {
+    for (const endpoint of [
+      "https://push.example.com/abc",
+      "http://fcm.googleapis.com/fcm/send/abc",
+      "https://fcm.googleapis.com:8443/fcm/send/abc",
+      "https://user@fcm.googleapis.com/fcm/send/abc",
+      "https://fcm.googleapis.com.evil.test/abc",
+      "https://localhost/abc",
+      "https://169.254.169.254/latest",
+      "not a url",
+    ]) {
+      expect(pushSubscribeSchema.safeParse(body(endpoint)).success, endpoint).toBe(false);
+    }
     expect(pushSubscribeSchema.safeParse({ matchId: "demo", subscription: {} }).success).toBe(
       false,
     );
+    expect(
+      pushSubscribeSchema.safeParse(body("https://fcm.googleapis.com/x", { p256dh: "", auth: "a" }))
+        .success,
+    ).toBe(false);
   });
 });

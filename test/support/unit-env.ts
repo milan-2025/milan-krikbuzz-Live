@@ -7,3 +7,6 @@ process.env.ADMIN_EMAILS ??= "admin@test.local";
 // Unit tests never call a real AI, whatever .env says.
 process.env.AI_PROVIDER = "mock";
 process.env.AI_API_KEY = "";
+// Never send real pushes from tests.
+process.env.VAPID_PUBLIC_KEY = "";
+process.env.VAPID_PRIVATE_KEY = "";

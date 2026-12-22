@@ -13,6 +13,9 @@ export const INTEGRATION_ENV = {
   // Never the real AI, whatever .env says; tests swap in their own provider with setProvider.
   AI_PROVIDER: "mock",
   AI_API_KEY: "",
+  // Never send real pushes from tests: no VAPID keys, so the real sender stays off.
+  VAPID_PUBLIC_KEY: "",
+  VAPID_PRIVATE_KEY: "",
   // No decision 10 breaks unless a test asks for one.
   SIM_INNINGS_BREAK_MS: "0",
   SIM_MATCH_BREAK_MS: "0",

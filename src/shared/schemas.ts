@@ -153,12 +153,42 @@ export const simulateSchema = z.discriminatedUnion("action", [
 ]);
 export type SimulateInput = z.infer<typeof simulateSchema>;
 
+/**
+ * The browsers' push services. The server sends to whatever endpoint a browser gives it, so only
+ * these hosts are accepted: an endpoint can never point the server at another site (SSRF).
+ */
+const PUSH_SERVICE_HOSTS = [
+  /^fcm\.googleapis\.com$/, // Chrome, Edge on Android, most Chromium browsers
+  /^updates\.push\.services\.mozilla\.com$/, // Firefox
+  /^[a-z0-9-]+\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9-]+\.notify\.windows\.com$/, // Edge on Windows
+  /^web\.push\.apple\.com$/, // Safari, iPhone home-screen apps
+];
+
+export function isPushServiceUrl(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return (
+      url.protocol === "https:" &&
+      url.port === "" &&
+      url.username === "" &&
+      PUSH_SERVICE_HOSTS.some((host) => host.test(url.hostname))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** `POST /api/push/subscribe` body: a browser PushSubscription as JSON. */
 export const pushSubscribeSchema = z.object({
   matchId: matchIdSchema,
   subscription: z.object({
-    endpoint: z.url(),
-    keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+    endpoint: z.string().max(1_000).refine(isPushServiceUrl, "Unsupported push service."),
+    expirationTime: z.number().nullable().optional(),
+    keys: z.object({
+      p256dh: z.string().min(1).max(200),
+      auth: z.string().min(1).max(100),
+    }),
   }),
 });
 export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;

@@ -32,6 +32,9 @@ const TEST_DEFAULTS = {
   // may hold a real key. The mock answers at once; a test can't change that per request.
   AI_PROVIDER: "mock",
   AI_API_KEY: "",
+  // Never send real pushes from tests: no VAPID keys, so the real sender stays off.
+  VAPID_PUBLIC_KEY: "",
+  VAPID_PRIVATE_KEY: "",
   AI_MOCK_DELAY_MS: "0",
 };
 
