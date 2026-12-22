@@ -25,6 +25,9 @@ const TEST_DEFAULTS = {
   SIM_ENABLED: "true",
   SIM_SEED: "contract-tests",
   SIM_BALL_INTERVAL_MS: "2500",
+  // The tests expect play to carry straight on after an innings (no decision 10 breaks).
+  SIM_INNINGS_BREAK_MS: "0",
+  SIM_MATCH_BREAK_MS: "0",
   // Never the real AI: server.ts reads .env for anything not set here, and a developer's .env
   // may hold a real key. The mock answers at once; a test can't change that per request.
   AI_PROVIDER: "mock",

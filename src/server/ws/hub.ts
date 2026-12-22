@@ -73,6 +73,8 @@ export interface HubOptions {
   /** A dedicated connection: it is switched into subscriber mode. */
   subscriber: Redis;
   findMatch: (matchId: string) => Promise<MatchDoc | null>;
+  /** During a break (decision 10): when play resumes (epoch ms), for the status sent on connect. */
+  breakUntil?: (matchId: string) => Promise<number | null>;
   /** Stored balls with seq > since, ascending, as ball JSON, in pages (Redis cache or MongoDB). */
   ballPages: (match: MatchDoc, since: number) => AsyncIterable<string[]>;
   /** Returns the user id for a valid token, else null (the token is optional, §7). */
@@ -379,11 +381,19 @@ export class Hub {
       const match = await this.options.findMatch(connection.matchId);
       if (!match) throw new Error("match disappeared during catch-up");
       if (socket.readyState !== WebSocket.OPEN) return;
+      const resumesAt =
+        match.status === "live" || !this.options.breakUntil
+          ? null
+          : await this.options.breakUntil(match._id).catch((error: unknown) => {
+              logger.warn({ err: error, matchId: match._id }, "could not read the break");
+              return null;
+            });
       const status: ServerMessage = {
         type: "status",
         status: match.status,
         cycle: match.cycle,
         innings: match.currentInnings,
+        ...(resumesAt !== null ? { resumesAt: new Date(resumesAt).toISOString() } : {}),
       };
       socket.send(JSON.stringify(status));
 

@@ -181,7 +181,14 @@ export type ServerMessage =
   | { type: "chat"; stand: string; messages: ChatMessage[] }
   | { type: "stand"; stand: string; fans: number }
   | { type: "innings_summary"; innings: Innings; summary: string; highlights: string[] }
-  | { type: "status"; status: MatchStatus; cycle: number; innings: Innings }
+  | {
+      type: "status";
+      status: MatchStatus;
+      cycle: number;
+      innings: Innings;
+      /** During a break (decision 10): when play resumes, ISO time. */
+      resumesAt?: string;
+    }
   | { type: "pong" };
 
 /** Client → server WebSocket messages (§7). */

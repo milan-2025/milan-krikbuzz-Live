@@ -167,6 +167,21 @@ describe("Hub catch-up (§7: subscribe → buffer → backfill → flush → liv
 });
 
 describe("Hub", () => {
+  it("during a break, the status on connect says when play resumes (decision 10)", async () => {
+    const at = Date.parse("2026-12-22T10:00:30.000Z");
+    const { connect } = await startHub({
+      findMatch: async (id) => (id === MATCH_ID ? { ...match, status: "innings_break" } : null),
+      breakUntil: async () => at,
+    });
+    expect(await (await connect()).waitFor(isStatus)).toEqual({
+      type: "status",
+      status: "innings_break",
+      cycle: 4,
+      innings: 2,
+      resumesAt: "2026-12-22T10:00:30.000Z",
+    });
+  });
+
   it("sends the status on connect, then balls published to match:<id> on Redis", async () => {
     const { connect } = await startHub();
     const socket = await connect();

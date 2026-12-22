@@ -22,6 +22,8 @@ export const keys = {
   aiCommentaryOff: () => "settings:ai-commentary-off",
   /** Set while the auto loop is paused (§9.3). */
   simPaused: (matchId: string) => `sim:paused:${matchId}`,
+  /** While set: the epoch ms when the break after an innings ends (decision 10). */
+  simBreak: (matchId: string) => `sim:break:${matchId}`,
   /** Ball interval chosen with the `speed` action (§9.3). */
   simInterval: (matchId: string) => `sim:interval:${matchId}`,
   /** Held for the moment a ball is being decided and written: one writer per match. */

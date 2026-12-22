@@ -3,7 +3,7 @@ import { BALLS_PER_OVER } from "@/shared/overs";
 import { computeScoreboard, type Scoreboard } from "@/shared/scoreboard";
 import { runsInOver } from "@/shared/scoring";
 import type { Delivery, MatchStatus, NewDelivery } from "@/shared/types";
-import { getConfig } from "@/server/lib/config";
+import { getConfig, type Config } from "@/server/lib/config";
 import { AppError } from "@/server/lib/errors";
 import { keys } from "@/server/lib/keys";
 import { withLock } from "@/server/lib/lock";
@@ -26,6 +26,7 @@ import { enqueueCommentary } from "@/server/ai/commentary";
 import { enqueueInningsSummary } from "@/server/ai/summary";
 import { publishToMatch } from "@/server/services/publish";
 import { finalizeOver, scoreOver, voidOvers, type OverRef } from "@/server/services/scoring";
+import { clearBreak, startBreak } from "./controls";
 import { nextDelivery } from "./engine";
 import { cycleOpenMessage, windowMessages } from "./prediction-window";
 import { createRng, type Rng } from "./rng";
@@ -59,8 +60,40 @@ function statusFor(scoreboard: Scoreboard): MatchStatus {
   return "live";
 }
 
+/**
+ * Decision 10: how long the auto loop waits after this ball. After innings 1, so fans can read
+ * its summary; after the match, before the next one starts. 0 = no break.
+ */
+export function breakLengthFor(
+  scoreboard: Scoreboard,
+  config: Pick<Config, "SIM_INNINGS_BREAK_MS" | "SIM_MATCH_BREAK_MS">,
+): number {
+  if (scoreboard.matchComplete) return config.SIM_MATCH_BREAK_MS;
+  if (scoreboard.innings === 1 && scoreboard.inningsComplete) return config.SIM_INNINGS_BREAK_MS;
+  return 0;
+}
+
+/** Starts (or, on the first ball of an innings, ends) a break. Never throws: the ball is out. */
+async function updateBreak(
+  matchId: string,
+  firstOfInnings: boolean,
+  after: Scoreboard,
+): Promise<number | null> {
+  try {
+    if (firstOfInnings) await clearBreak(matchId);
+    return await startBreak(matchId, breakLengthFor(after, getConfig()));
+  } catch (error) {
+    logger.warn({ err: error, matchId }, "could not update the innings break");
+    return null;
+  }
+}
+
 /** Keeps `matches.status` / `currentInnings` in step with the score and announces changes. */
-async function syncStatus(match: MatchDoc, scoreboard: Scoreboard): Promise<void> {
+async function syncStatus(
+  match: MatchDoc,
+  scoreboard: Scoreboard,
+  resumesAt: number | null = null,
+): Promise<void> {
   const status = statusFor(scoreboard);
   const currentInnings =
     scoreboard.innings === 1 && scoreboard.inningsComplete ? 2 : scoreboard.innings;
@@ -71,6 +104,9 @@ async function syncStatus(match: MatchDoc, scoreboard: Scoreboard): Promise<void
     status,
     cycle: match.cycle,
     innings: currentInnings,
+    ...(resumesAt !== null && status !== "live"
+      ? { resumesAt: new Date(resumesAt).toISOString() }
+      : {}),
   });
 }
 
@@ -121,7 +157,9 @@ export function bowlNext(matchId: string, forced?: OutcomeInput): Promise<Record
     // The ball is stored and broadcast. Side jobs start now and are never awaited (§3 step 5).
     enqueueCommentary(recorded.message, recorded.scoreboard);
     if (endsInnings) enqueueInningsSummary(matchId, delivery.cycle, delivery.innings);
-    await syncStatus({ ...match, lastSeq: recorded.message.seq }, recorded.scoreboard);
+    const firstOfInnings = !balls.some((b) => b.innings === delivery.innings);
+    const resumesAt = await updateBreak(matchId, firstOfInnings, recorded.scoreboard);
+    await syncStatus({ ...match, lastSeq: recorded.message.seq }, recorded.scoreboard, resumesAt);
     // After the ball is out: tell fans the prediction window moved.
     for (const message of windowMessages({
       innings: delivery.innings,

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { MatchCentre } from "@/components/match/MatchCentre";
 import { aiCommentaryFor } from "@/server/ai/commentary";
 import { summariesFor } from "@/server/ai/summary";
+import { breakUntil } from "@/server/sim/controls";
 import { logger } from "@/server/lib/logger";
 import { ballsCollection, getBallJsonsSince, toDelivery } from "@/server/services/balls";
 import { getMatch, toPublicMatch } from "@/server/services/matches";
@@ -60,6 +61,15 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     return [];
   });
 
+  // During a break (decision 10): when play resumes, for the countdown.
+  const resumesAt =
+    match.status === "live"
+      ? null
+      : await breakUntil(match._id).catch((error: unknown) => {
+          logger.warn({ err: error, matchId: match._id }, "could not read the break for the page");
+          return null;
+        });
+
   return (
     <MatchCentre
       // A fresh render (e.g. after a resync) starts the live view again from the new data.
@@ -69,6 +79,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       recent={recent}
       commentary={commentary}
       summaries={summaries}
+      resumesAt={resumesAt}
       lastSeq={match.lastSeq}
     />
   );

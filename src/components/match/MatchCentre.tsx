@@ -21,6 +21,7 @@ import { useIsDesktop } from "@/client/media";
 import { MatchFeed, type FeedState } from "@/client/ws";
 import type { BallMessage, Delivery, MatchStatus, PublicMatch } from "@/shared/types";
 import { AtTheCrease } from "./AtTheCrease";
+import { BreakTimer } from "./BreakTimer";
 import { BallFeed, type FeedEntry, type FeedItem } from "./BallFeed";
 import { AskAiButton, BottomTabs, type MatchTab } from "./BottomTabs";
 import { Celebration, type CelebrationKind } from "./Celebration";
@@ -65,6 +66,8 @@ export interface MatchCentreProps {
   recent: BallMessage[];
   /** AI lines already written for `recent`, by ball seq. */
   commentary?: Record<number, string>;
+  /** During a break (decision 10): when play resumes (epoch ms). */
+  resumesAt?: number | null;
   /** This cycle's innings summaries already written (§8 G2). */
   summaries?: InningsSummaryView[];
   /** The latest stored seq when the page was rendered. */
@@ -81,6 +84,7 @@ export function MatchCentre({
   recent,
   commentary: initialCommentary = {},
   summaries: initialSummaries = [],
+  resumesAt: initialResumesAt = null,
   lastSeq,
 }: MatchCentreProps) {
   const router = useRouter();
@@ -101,6 +105,7 @@ export function MatchCentre({
   const [feed, setFeed] = useState<BallMessage[]>(() => [...recent].reverse());
   const [commentary, setCommentary] = useState<Record<number, string>>(initialCommentary);
   const [summaries, setSummaries] = useState<InningsSummaryView[]>(initialSummaries);
+  const [resumesAt, setResumesAt] = useState<number | null>(initialResumesAt);
   const [feedState, setFeedState] = useState<FeedState>("connecting");
   const [celebration, setCelebration] = useState<{ kind: CelebrationKind; seq: number } | null>(
     null,
@@ -208,6 +213,7 @@ export function MatchCentre({
           newCycle ? [ball] : [ball, ...list.filter((b) => b.seq < ball.seq)].slice(0, FEED_LIMIT),
         );
         if (newCycle) setSummaries([]);
+        setResumesAt(null); // a ball means play is on again
 
         const card = board.cards.find((c) => c.innings === ball.innings);
         const outName = ball.wicket
@@ -236,6 +242,9 @@ export function MatchCentre({
       onMessage: (message) => {
         if (message.type === "status") {
           setStatus(message.status);
+          setResumesAt(
+            message.status !== "live" && message.resumesAt ? Date.parse(message.resumesAt) : null,
+          );
           if (message.cycle > live.cycle && message.status === "live") {
             live.startCycle(message.cycle);
             setScoreboard(live.scoreboard);
@@ -409,6 +418,10 @@ export function MatchCentre({
         />
       )}
       <BottomTabs tab={tab} onChange={setTab} />
+
+      {resumesAt !== null && status !== "live" && (
+        <BreakTimer status={status} resumesAt={resumesAt} />
+      )}
 
       {celebration && (
         <Celebration key={celebration.seq} kind={celebration.kind} onDone={endCelebration} />

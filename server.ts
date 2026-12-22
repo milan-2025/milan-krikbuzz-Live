@@ -13,6 +13,7 @@ import { ChatFlusher, recentChat } from "./src/server/services/chat";
 import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
 import { PredictionFlusher } from "./src/server/services/prediction-flusher";
 import { reportStands, seatFan } from "./src/server/services/stands";
+import { breakUntil } from "./src/server/sim/controls";
 import { SimRunner } from "./src/server/sim/runner";
 import { installProcessHandlers, onShutdown } from "./src/server/lib/shutdown";
 import { Hub } from "./src/server/ws/hub";
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
   const hub = new Hub({
     subscriber: createRedisConnection("sub"),
     findMatch: getMatch,
+    breakUntil: (matchId) => breakUntil(matchId),
     ballPages: (match, since) => ballPagesSince(match, since),
     identify: (token) => verifyToken(token)?.id ?? null,
     isShuttingDown,

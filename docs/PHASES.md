@@ -89,6 +89,14 @@ layout and screen content only where `architecture.md` says nothing.
    chat bubbles", so the answer text carries the facts. The design's "From stored ball data · up
    to 12.4 overs" note is shown under each answer. On desktop the Ask panel sits under "At the
    crease" in the centre column (the design puts it after the feed, which is 60 balls long).
+10. **Breaks after an innings (user, 2026-12-22): overrides §9.1** ("no long pauses between
+    innings or between cycles: the gap must stay under 3s"). After innings 1 the auto loop waits
+    `SIM_INNINGS_BREAK_MS` (default 30 s); after the match, `SIM_MATCH_BREAK_MS` (default 60 s)
+    before the next one starts, so fans can read the innings summary. A floating timer, top right,
+    says "Innings 2 starts in 0:29" / "Next match starts in 0:59". The break end is in Redis
+    (`sim:break:<match>`, every copy honours it) and is sent as an extra `resumesAt` (ISO time) on
+    the §7 `status` message (no field renamed). `/simulate next` still bowls at once (QA) and ends
+    the break. Both settings at 0 restore §9.1 exactly; the test servers run with 0.
 
 ## Local environment notes
 

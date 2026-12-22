@@ -3,7 +3,7 @@ import type { Redis } from "ioredis";
 import { keys } from "@/server/lib/keys";
 import { retryPendingScoring } from "@/server/services/scoring";
 import { logger } from "@/server/lib/logger";
-import { getIntervalMs, isPaused } from "./controls";
+import { breakUntil, getIntervalMs, isPaused } from "./controls";
 import { LeaderElection } from "./leader";
 import { bowlNext } from "./writer";
 
@@ -78,7 +78,10 @@ export class SimRunner {
     let interval = 2500;
     try {
       interval = await getIntervalMs(this.options.matchId);
-      if (!(await isPaused(this.options.matchId)) && this.election.isLeader) {
+      // Decision 10: nothing is bowled during the break after an innings.
+      const waiting =
+        (await isPaused(this.options.matchId)) || (await breakUntil(this.options.matchId)) !== null;
+      if (!waiting && this.election.isLeader) {
         await bowlNext(this.options.matchId);
       }
       if (this.election.isLeader) {
