@@ -63,6 +63,8 @@ export const keys = {
   chatStream: () => "chat:stream",
   /** Sliding window of one fan's chat messages in one match (§8 M5). */
   chatRate: (matchId: string, userId: string) => `rl:chat:${matchId}:${userId}`,
+  /** Ask: 10 questions a minute per user, across every match (§8 M6 b). */
+  askRate: (userId: string) => `rl:ask:${userId}`,
   /** A fan's stand in a match: they keep it after reconnecting (§11.4 point 5). */
   standOf: (matchId: string, userId: string) => `stand:of:${matchId}:${userId}`,
   /** Hash stand → fans connected to ONE copy. Expires if that copy stops reporting. */

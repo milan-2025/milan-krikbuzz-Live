@@ -9,6 +9,7 @@ import { getDb } from "@/server/lib/mongo";
 import { withTimeout } from "@/server/lib/timeout";
 import { publishToMatch } from "@/server/services/publish";
 import { isAiCommentaryOn } from "@/server/services/settings";
+import { unknownNumbers } from "./guard";
 import { complete } from "./provider";
 
 /**
@@ -81,8 +82,6 @@ export function ballFacts(ball: BallMessage, scoreboard?: Scoreboard) {
   };
 }
 
-const NUMBER = /\d+(?:\.\d+)?/g;
-
 /**
  * The guard (§14: "never let the AI produce numbers that don't come from data"). Returns the
  * cleaned line, or null when it must not be shown: empty, too long, several lines, or a number
@@ -103,11 +102,7 @@ export function guardLine(raw: string, facts: object): string | null {
   )
     return null;
   if (line.split(" ").length > MAX_COMMENTARY_WORDS) return null;
-  const allowed = new Set(JSON.stringify(facts).match(NUMBER) ?? []);
-  for (const number of line.match(NUMBER) ?? []) {
-    if (!allowed.has(number)) return null;
-  }
-  return line;
+  return unknownNumbers(line, facts).length === 0 ? line : null;
 }
 
 export interface WrittenCommentary {

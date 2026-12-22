@@ -34,6 +34,11 @@ export interface CompleteRequest {
   maxTokens: number;
   timeoutMs: number;
   signal?: AbortSignal;
+  /**
+   * How hard the model thinks, where the provider supports it (Claude). Default: low for the
+   * fast tier, medium for the smart one. Ask uses low: two calls must fit in 8 s.
+   */
+  effort?: "low" | "medium" | "high";
 }
 
 export interface CompleteResult {
@@ -102,7 +107,7 @@ export function anthropicProvider(config: Config): AiProvider {
           messages: [{ role: "user", content: request.user }],
           ...(canSkipThinking ? { thinking: { type: "disabled" as const } } : {}),
           output_config: {
-            effort: request.tier === "fast" ? "low" : "medium",
+            effort: request.effort ?? (request.tier === "fast" ? "low" : "medium"),
             ...(request.json ? { format: jsonSchemaOutputFormat(request.json) } : {}),
           },
         },
@@ -223,19 +228,36 @@ function geminiProvider(config: Config): AiProvider {
  * Tests only. Answers after AI_MOCK_DELAY_MS with a canned reply: for JSON requests, a value
  * matching the schema's field names (moderation: allowed unless the text says "mock-block").
  */
+/** The mock's tool choice for Ask: a few keywords, enough for tests and local runs. */
+function mockAskPick(user: string): { tool: string; argsJson: string } {
+  const question = user.toLowerCase();
+  if (/rain|weather|win|baarish|बारिश/.test(question)) return { tool: "none", argsJson: "{}" };
+  if (question.includes("mock-badtool")) return { tool: "getWeather", argsJson: "{}" };
+  if (/top scorer|most runs/.test(question)) return { tool: "getTopScorers", argsJson: '{"n":3}' };
+  if (/need|required/.test(question)) return { tool: "getRequiredRate", argsJson: "{}" };
+  return { tool: "getScore", argsJson: "{}" };
+}
+
 export function mockProvider(delayMs: number): AiProvider {
   return {
     name: "mock",
     modelFor: (tier) => `mock-${tier}`,
     async complete(request) {
       await sleep(delayMs, request.signal);
-      const text = request.json
-        ? JSON.stringify(
-            request.user.includes("mock-block")
-              ? { allowed: false, reason: "mock block" }
-              : { allowed: true, reason: "" },
-          )
-        : "What a moment in this match!";
+      const text =
+        request.feature === "ask-pick"
+          ? JSON.stringify(mockAskPick(request.user))
+          : request.feature === "ask-answer"
+            ? request.user.includes("mock-badnumbers")
+              ? "They have scored 98765 runs."
+              : "Here's the latest from this match."
+            : request.json
+              ? JSON.stringify(
+                  request.user.includes("mock-block")
+                    ? { allowed: false, reason: "mock block" }
+                    : { allowed: true, reason: "" },
+                )
+              : "What a moment in this match!";
       return { text, model: request.model, inputTokens: 0, outputTokens: 0 };
     },
   };
