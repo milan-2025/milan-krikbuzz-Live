@@ -14,7 +14,7 @@ export type ModerationResult =
 
 /** What the fan sees with `422 message_blocked`. */
 export const BLOCKED_MESSAGE: Record<ModerationReason, string> = {
-  abuse: "Let's keep it friendly. That message wasn't sent.",
+  abuse: "That message wasn't allowed. Please keep it friendly 🙏",
   link: "Links aren't allowed in chat.",
   phone: "Phone numbers aren't allowed in chat.",
   repeated: "Please don't repeat the same thing over and over.",

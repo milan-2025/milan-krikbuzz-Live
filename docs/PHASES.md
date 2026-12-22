@@ -28,7 +28,7 @@ correctness-critical algorithm).
 | 17 ✅ | **Scoring + leaderboard** [§13.7]: idempotent over scoring, `ZINCRBY`, ties, `scores` persistence, `GET /leaderboard`, throttled WS broadcast | H | predict, wait an over, see points |
 | 18 ✅ | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |
 | 19 ✅ | **Chat server** [§13.8]: stands, `POST /chat`, sliding-window rate limit, local moderation, publish + 500 ms batches, `insertMany` flusher, TTL | M | contract tests (201/422/429) |
-| 20 | **Chat tab UI** [§13.8]: stand header, messages, quick reactions, input, wicket dividers, desktop panel | M | chat between two browsers |
+| 20 ✅ | **Chat tab UI** [§13.8]: stand header, messages, quick reactions, input, wicket dividers, desktop panel | M | chat between two browsers |
 | 21 | **AI base + commentary** [§13.9]: provider adapter (+ mock), job runner (timeouts, concurrency), commentary worker + template fallback, LLM moderation step | H | feed shows AI lines; slow-provider test |
 | 22 | **Ask tools** [§13.9]: `getScore`, `getTopScorers`, … `getFallOfWickets`, unit-tested | M | `pnpm test` |
 | 23 | **Ask route** [§13.9]: tool selection, number guard + retry + template, refusal, rate limit, 8s timeout | H | curl questions incl. "will it rain?" |

@@ -108,7 +108,7 @@ describe("checkLocally (§8 M5 local moderation)", () => {
     expect(checkLocally("fuck")).toEqual({
       allowed: false,
       reason: "abuse",
-      message: "Let's keep it friendly. That message wasn't sent.",
+      message: "That message wasn't allowed. Please keep it friendly 🙏",
     });
   });
 });

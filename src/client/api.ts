@@ -1,8 +1,9 @@
 import type { Scoreboard } from "@/shared/scoreboard";
-import type { LoginInput, PredictionInput, SignupInput } from "@/shared/schemas";
+import type { ChatInput, LoginInput, PredictionInput, SignupInput } from "@/shared/schemas";
 import type {
   AuthResponse,
   BallMessage,
+  ChatMessage,
   LeaderboardRow,
   MatchStatus,
   PublicMatch,
@@ -61,6 +62,8 @@ export interface ApiClient {
   predict(id: string, input: PredictionInput, options: RequestOptions): Promise<PublicPrediction>;
   /** Top 50, plus the caller's own row when a token is given and they are outside it. */
   leaderboard(id: string, options?: RequestOptions): Promise<LeaderboardRow[]>;
+  /** Sends a chat message to the fan's stand. */
+  chat(id: string, input: ChatInput, options: RequestOptions): Promise<ChatMessage>;
   request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T>;
 }
 
@@ -151,6 +154,15 @@ export function createApiClient({
           options,
         )
       ).leaderboard,
+    chat: async (matchId, input, options) =>
+      (
+        await request<{ message: ChatMessage }>(
+          "POST",
+          `/api/matches/${id(matchId)}/chat`,
+          input,
+          options,
+        )
+      ).message,
   };
 }
 

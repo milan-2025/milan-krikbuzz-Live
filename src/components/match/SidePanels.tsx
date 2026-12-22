@@ -4,9 +4,8 @@ import type { ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 
 /**
- * The Chat and Ask AI sections. On phones each one is a tab; on desktop (≥ 1024px) Chat sits
- * beside the feed (§10). Their phases fill them in; until then each says plainly what is coming. Watching needs no account; these ask for one
- * only when the fan wants to take part (§10 Onboarding).
+ * The Ask AI section, until its phase fills it in: it says plainly what is coming. Watching
+ * needs no account; it asks for one only when the fan wants to take part (§10 Onboarding).
  */
 
 /** Signed out: a "Join free" button that opens the sheet. Signed in: who they are. */
@@ -44,18 +43,6 @@ function Panel({ label, title, children }: { label: string; title: string; child
 const Soon = ({ children }: { children: ReactNode }) => (
   <p className="mt-2 text-ink-muted">{children}</p>
 );
-
-export function ChatPanel() {
-  return (
-    <Panel label="Chat" title="Chat with your stand">
-      <Soon>Cheer, react and talk cricket with fans in your stand. Opening very soon!</Soon>
-      <JoinToTakePart
-        action="Join free to chat"
-        reason="Join free to chat with fans in your stand."
-      />
-    </Panel>
-  );
-}
 
 export function AskPanel({ onBack }: { onBack?: () => void }) {
   return (

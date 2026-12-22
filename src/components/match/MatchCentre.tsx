@@ -1,8 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/client/api";
+import { EMPTY_CHAT, withMessages, withStand, type ChatState } from "@/client/chat";
 import { scoreAnnouncement } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
 import { useIsDesktop } from "@/client/media";
@@ -15,7 +17,17 @@ import { Celebration, type CelebrationKind } from "./Celebration";
 import { ScoreBar } from "./ScoreBar";
 import { Scorecard } from "./Scorecard";
 import { PredictPanel, type LeaderboardPush, type ScoredPush } from "./PredictPanel";
-import { AskPanel, ChatPanel } from "./SidePanels";
+import { AskPanel } from "./SidePanels";
+
+/** §10 Performance: the Chat tab's code loads only when it is first shown. */
+const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), {
+  loading: () => (
+    <section className="card p-5" aria-label="Chat" aria-busy="true">
+      <p className="text-xs font-extrabold tracking-wider text-brand-text uppercase">Chat</p>
+      <div className="mt-3 h-64 animate-pulse rounded-2xl bg-surface-sunken" />
+    </section>
+  ),
+});
 
 type LiveView = "commentary" | "scorecard";
 
@@ -65,6 +77,7 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
   const [view, setView] = useState<LiveView>("commentary");
   const [leaderboardPush, setLeaderboardPush] = useState<LeaderboardPush | null>(null);
   const [scoredPush, setScoredPush] = useState<ScoredPush | null>(null);
+  const [chat, setChat] = useState<ChatState>(EMPTY_CHAT);
   const isDesktop = useIsDesktop();
   const celebrating = useRef(false);
 
@@ -133,6 +146,10 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
           setScoredPush({ innings: message.innings, over: message.over, at: Date.now() });
         } else if (message.type === "commentary") {
           setCommentary((all) => ({ ...all, [message.ballSeq]: message.text }));
+        } else if (message.type === "stand") {
+          setChat((state) => withStand(state, message.stand, message.fans));
+        } else if (message.type === "chat") {
+          setChat((state) => withMessages(state, message.stand, message.messages));
         }
       },
     });
@@ -229,8 +246,17 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
           )}
         </div>
 
-        <aside className={`${shown("chat")} lg:order-3`} aria-label="Chat">
-          <ChatPanel />
+        <aside className={`${shown("chat")} lg:order-3`} aria-label="Chat panel">
+          {(tab === "chat" || isDesktop) && (
+            <ChatPanel
+              matchId={match.id}
+              chat={chat}
+              deliveries={live.balls}
+              scoreboard={scoreboard}
+              feedState={feedState}
+              onSent={(message) => setChat((state) => withMessages(state, null, [message]))}
+            />
+          )}
         </aside>
       </main>
 

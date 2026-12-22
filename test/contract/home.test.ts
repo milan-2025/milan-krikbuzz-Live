@@ -94,10 +94,12 @@ describe("match centre on desktop + the theme toggle (Phase 14)", () => {
     async () => {
       const { html } = await page("/match/demo");
       const visible = text(html);
-      for (const label of ["Commentary", "Scorecard", "Leaderboard", "Chat with your stand"]) {
+      for (const label of ["Commentary", "Scorecard", "Leaderboard"]) {
         expect(visible).toContain(label);
       }
       expect(html).toMatch(/aria-label="Predict and leaderboard"/);
+      // §10 Performance: the Chat panel's code is lazy-loaded in the browser into this slot.
+      expect(html).toMatch(/aria-label="Chat panel"/);
       expect(html).toContain('role="switch"');
       expect(visible).toContain("Dark mode");
     },
