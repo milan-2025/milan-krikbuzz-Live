@@ -15,13 +15,13 @@ import {
 } from "@/client/ask";
 import type { Session } from "@/client/session";
 import { EMPTY_CHAT, withMessages, withStand, type ChatState } from "@/client/chat";
-import { scoreAnnouncement } from "@/client/commentary";
+import { scoreAnnouncement, withSummaries, type InningsSummaryView } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
 import { useIsDesktop } from "@/client/media";
 import { MatchFeed, type FeedState } from "@/client/ws";
 import type { BallMessage, Delivery, MatchStatus, PublicMatch } from "@/shared/types";
 import { AtTheCrease } from "./AtTheCrease";
-import { BallFeed, type FeedItem } from "./BallFeed";
+import { BallFeed, type FeedEntry, type FeedItem } from "./BallFeed";
 import { AskAiButton, BottomTabs, type MatchTab } from "./BottomTabs";
 import { Celebration, type CelebrationKind } from "./Celebration";
 import { ScoreBar } from "./ScoreBar";
@@ -65,6 +65,8 @@ export interface MatchCentreProps {
   recent: BallMessage[];
   /** AI lines already written for `recent`, by ball seq. */
   commentary?: Record<number, string>;
+  /** This cycle's innings summaries already written (§8 G2). */
+  summaries?: InningsSummaryView[];
   /** The latest stored seq when the page was rendered. */
   lastSeq: number;
 }
@@ -78,6 +80,7 @@ export function MatchCentre({
   deliveries,
   recent,
   commentary: initialCommentary = {},
+  summaries: initialSummaries = [],
   lastSeq,
 }: MatchCentreProps) {
   const router = useRouter();
@@ -97,6 +100,7 @@ export function MatchCentre({
   const [status, setStatus] = useState<MatchStatus>(match.status);
   const [feed, setFeed] = useState<BallMessage[]>(() => [...recent].reverse());
   const [commentary, setCommentary] = useState<Record<number, string>>(initialCommentary);
+  const [summaries, setSummaries] = useState<InningsSummaryView[]>(initialSummaries);
   const [feedState, setFeedState] = useState<FeedState>("connecting");
   const [celebration, setCelebration] = useState<{ kind: CelebrationKind; seq: number } | null>(
     null,
@@ -203,6 +207,7 @@ export function MatchCentre({
         setFeed((list) =>
           newCycle ? [ball] : [ball, ...list.filter((b) => b.seq < ball.seq)].slice(0, FEED_LIMIT),
         );
+        if (newCycle) setSummaries([]);
 
         const card = board.cards.find((c) => c.innings === ball.innings);
         const outName = ball.wicket
@@ -235,11 +240,24 @@ export function MatchCentre({
             live.startCycle(message.cycle);
             setScoreboard(live.scoreboard);
             setFeed([]);
+            setSummaries([]);
           }
         } else if (message.type === "leaderboard") {
           setLeaderboardPush({ top: message.top, at: Date.now() });
         } else if (message.type === "predictions" && message.state === "scored") {
           setScoredPush({ innings: message.innings, over: message.over, at: Date.now() });
+        } else if (message.type === "innings_summary") {
+          // The message has no cycle: only take it for an innings this cycle has finished, so a
+          // late summary of the last match never lands on the new one.
+          const card = live.scoreboard.cards.find((c) => c.innings === message.innings);
+          if (card?.complete) {
+            const view: InningsSummaryView = {
+              innings: message.innings,
+              summary: message.summary,
+              highlights: message.highlights,
+            };
+            setSummaries((all) => [...all.filter((s) => s.innings !== view.innings), view]);
+          }
         } else if (message.type === "commentary") {
           setCommentary((all) => ({ ...all, [message.ballSeq]: message.text }));
         } else if (message.type === "stand") {
@@ -256,18 +274,19 @@ export function MatchCentre({
     };
   }, [live, match, lastSeq, router]);
 
-  const items = useMemo<FeedItem[]>(() => {
+  const items = useMemo<FeedEntry[]>(() => {
     const out = new Map(
       scoreboard.cards.flatMap((card) =>
         card.batters.filter((b) => b.out).map((b) => [b.id, b] as const),
       ),
     );
-    return feed.map((ball) => ({
+    const balls: FeedItem[] = feed.map((ball) => ({
       ball,
       commentary: commentary[ball.seq],
       dismissed: ball.wicket ? out.get(ball.wicket.playerOutId) : undefined,
     }));
-  }, [feed, commentary, scoreboard]);
+    return withSummaries(balls, summaries);
+  }, [feed, commentary, scoreboard, summaries]);
 
   const aiWritten = Object.keys(commentary).length > 0;
   const chasing =

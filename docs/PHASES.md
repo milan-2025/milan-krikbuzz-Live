@@ -33,7 +33,7 @@ correctness-critical algorithm).
 | 22 ✅ | **Ask tools** [§13.9]: `getScore`, `getTopScorers`, … `getFallOfWickets`, unit-tested | M | `pnpm test` |
 | 23 ✅ | **Ask route** [§13.9]: tool selection, number guard + retry + template, refusal, rate limit, 8s timeout | H | curl questions incl. "will it rain?" |
 | 24 ✅ | **Ask tab UI** [§13.9]: example chips, answer bubbles (no tables: decision 9), Live-tab ask box, desktop panel | M | ask in the browser |
-| 25 | **Innings summary** [§13.10]: facts → LLM → 3 highlights (guarded), template fallback, feed card | M | `/simulate` to end an innings |
+| 25 ✅ | **Innings summary** [§13.10]: facts → LLM → 3 highlights (guarded), template fallback, feed card | M | `/simulate` to end an innings |
 | 26 | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | install app; go offline in DevTools |
 | 27 | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | allow notifications, force a wicket |
 | 28 | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | speak a question in Chrome |

@@ -31,6 +31,10 @@ export async function ensureIndexes(): Promise<void> {
     db
       .collection("commentary")
       .createIndex({ matchId: 1, ballSeq: 1 }, { unique: true, name: "one_per_ball" }),
+    // `inningsSummaries`: one per innings of each cycle (§5, §8 G2), so a job run twice stores one.
+    db
+      .collection("inningsSummaries")
+      .createIndex({ matchId: 1, cycle: 1, innings: 1 }, { unique: true, name: "one_per_innings" }),
     // `chatMessages`: newest first per match, and deleted after 7 days (§12 "Data retention").
     db
       .collection("chatMessages")

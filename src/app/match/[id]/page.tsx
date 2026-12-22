@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { MatchCentre } from "@/components/match/MatchCentre";
 import { aiCommentaryFor } from "@/server/ai/commentary";
+import { summariesFor } from "@/server/ai/summary";
 import { logger } from "@/server/lib/logger";
 import { ballsCollection, getBallJsonsSince, toDelivery } from "@/server/services/balls";
 import { getMatch, toPublicMatch } from "@/server/services/matches";
@@ -51,6 +52,14 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     return {};
   });
 
+  const summaries = await summariesFor(match._id, match.cycle).catch((error: unknown) => {
+    logger.warn(
+      { err: error, matchId: match._id },
+      "could not read innings summaries for the page",
+    );
+    return [];
+  });
+
   return (
     <MatchCentre
       // A fresh render (e.g. after a resync) starts the live view again from the new data.
@@ -59,6 +68,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       deliveries={deliveries}
       recent={recent}
       commentary={commentary}
+      summaries={summaries}
       lastSeq={match.lastSeq}
     />
   );

@@ -1,8 +1,9 @@
 import { ballTitle, dismissalLine, overLabel, templateLine } from "@/client/commentary";
 import type { BatterLine } from "@/shared/scoreboard";
-import type { BallMessage } from "@/shared/types";
+import type { BallMessage, Innings } from "@/shared/types";
 
 export interface FeedItem {
+  kind?: "ball";
   ball: BallMessage;
   /** AI commentary for this ball, once it arrives (phase 21). */
   commentary?: string;
@@ -10,8 +11,18 @@ export interface FeedItem {
   dismissed?: BatterLine;
 }
 
+/** §8 G2: the AI innings summary, shown as a special card in the feed (§10). */
+export interface SummaryItem {
+  kind: "summary";
+  innings: Innings;
+  summary: string;
+  highlights: string[];
+}
+
+export type FeedEntry = FeedItem | SummaryItem;
+
 /** The ball-by-ball feed, newest on top (§10 Screens: Live). */
-export function BallFeed({ items }: { items: FeedItem[] }) {
+export function BallFeed({ items }: { items: FeedEntry[] }) {
   return (
     <section aria-labelledby="commentary" className="space-y-3">
       <h2 id="commentary" className="sr-only">
@@ -21,12 +32,45 @@ export function BallFeed({ items }: { items: FeedItem[] }) {
         <p className="card p-5 text-ink-muted">The first ball is coming up. Stay tuned!</p>
       ) : (
         <ol className="space-y-3">
-          {items.map((item) => (
-            <BallCard key={item.ball.seq} item={item} />
-          ))}
+          {items.map((item) =>
+            item.kind === "summary" ? (
+              <SummaryCard key={`summary-${item.innings}`} item={item} />
+            ) : (
+              <BallCard key={item.ball.seq} item={item} />
+            ),
+          )}
         </ol>
       )}
     </section>
+  );
+}
+
+function SummaryCard({ item }: { item: SummaryItem }) {
+  return (
+    <li
+      className="card animate-ball-in border-brand/60 p-5"
+      style={{
+        background:
+          "linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), color-mix(in srgb, var(--boundary) 12%, var(--surface)))",
+      }}
+      aria-label={`Innings ${item.innings} summary`}
+    >
+      <p className="text-xs font-extrabold tracking-wider text-brand-text uppercase">
+        <span aria-hidden="true">✨ </span>Innings {item.innings} summary
+      </p>
+      <p className="mt-2 text-lg leading-snug font-bold">{item.summary}</p>
+      <ul className="mt-3 space-y-2">
+        {item.highlights.map((highlight, i) => (
+          <li key={i} className="flex gap-2.5">
+            <span aria-hidden="true" className="shrink-0">
+              {["🏏", "🎯", "🔥"][i] ?? "⭐"}
+            </span>
+            <span>{highlight}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-ink-muted">From this innings&apos; ball-by-ball data</p>
+    </li>
   );
 }
 

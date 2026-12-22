@@ -61,3 +61,34 @@ export function scoreAnnouncement(
   if (ball.isFour) return { text: `Four! ${score}`, urgent: false };
   return { text: score, urgent: false };
 }
+
+export interface InningsSummaryView {
+  innings: 1 | 2;
+  summary: string;
+  highlights: string[];
+}
+
+/**
+ * Where the innings summaries go in the feed (newest on top): straight above the newest ball
+ * of their innings, or at the bottom once that innings' balls have scrolled out of the feed.
+ */
+export function withSummaries<T extends { ball: { innings: number } }>(
+  balls: readonly T[],
+  summaries: readonly InningsSummaryView[],
+): Array<T | (InningsSummaryView & { kind: "summary" })> {
+  const pending = new Map(summaries.map((s) => [s.innings as number, s]));
+  const out: Array<T | (InningsSummaryView & { kind: "summary" })> = [];
+  for (const item of balls) {
+    const summary = pending.get(item.ball.innings);
+    if (summary) {
+      out.push({ kind: "summary", ...summary });
+      pending.delete(item.ball.innings);
+    }
+    out.push(item);
+  }
+  const newest = balls[0]?.ball.innings ?? 0;
+  for (const summary of [...pending.values()].sort((a, b) => b.innings - a.innings)) {
+    if (summary.innings < newest) out.push({ kind: "summary", ...summary });
+  }
+  return out;
+}

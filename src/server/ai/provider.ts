@@ -245,19 +245,26 @@ export function mockProvider(delayMs: number): AiProvider {
     async complete(request) {
       await sleep(delayMs, request.signal);
       const text =
-        request.feature === "ask-pick"
-          ? JSON.stringify(mockAskPick(request.user))
-          : request.feature === "ask-answer"
-            ? request.user.includes("mock-badnumbers")
-              ? "They have scored 98765 runs."
-              : "Here's the latest from this match."
-            : request.json
-              ? JSON.stringify(
-                  request.user.includes("mock-block")
-                    ? { allowed: false, reason: "mock block" }
-                    : { allowed: true, reason: "" },
-                )
-              : "What a moment in this match!";
+        request.feature === "summary"
+          ? JSON.stringify({
+              summary: "A gripping innings from start to finish.",
+              highlight1: "The batters attacked from the first over.",
+              highlight2: "The bowlers fought back in the middle overs.",
+              highlight3: "The crowd loved every moment.",
+            })
+          : request.feature === "ask-pick"
+            ? JSON.stringify(mockAskPick(request.user))
+            : request.feature === "ask-answer"
+              ? request.user.includes("mock-badnumbers")
+                ? "They have scored 98765 runs."
+                : "Here's the latest from this match."
+              : request.json
+                ? JSON.stringify(
+                    request.user.includes("mock-block")
+                      ? { allowed: false, reason: "mock block" }
+                      : { allowed: true, reason: "" },
+                  )
+                : "What a moment in this match!";
       return { text, model: request.model, inputTokens: 0, outputTokens: 0 };
     },
   };
