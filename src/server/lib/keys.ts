@@ -35,4 +35,20 @@ export const keys = {
     `pred:${matchId}:${cycle}:${innings}:${over}`,
   /** Stream of accepted predictions waiting to be written to MongoDB by the flushers. */
   predictionStream: () => "pred:stream",
+  /** An over's result once it is over: "s:<runs>:<seq>" (scored) or "void" (never bowled). */
+  overResult: (matchId: string, cycle: number, innings: Innings, over: number) =>
+    `over:result:${matchId}:${cycle}:${innings}:${over}`,
+  /** Fans already given their points for one over: scoring is safe to run again. */
+  overScoredFans: (matchId: string, cycle: number, innings: Innings, over: number) =>
+    `over:scored:${matchId}:${cycle}:${innings}:${over}`,
+  /** Overs whose result is set but whose points may not all be given yet (score = ms). */
+  scoringPending: (matchId: string) => `scoring:pending:${matchId}`,
+  /** Counts scored overs: who reached a score first wins a tie (§8 M4). */
+  scoringSeq: (matchId: string) => `scoring:seq:${matchId}`,
+  /** The leaderboard: one sorted set per match, cumulative across cycles (§8 M4). */
+  leaderboard: (matchId: string) => `lb:${matchId}`,
+  /** userId → the name shown on the leaderboard (latest one they predicted with). */
+  leaderboardNames: (matchId: string) => `lb:names:${matchId}`,
+  leaderboardCorrect: (matchId: string) => `lb:correct:${matchId}`,
+  leaderboardClose: (matchId: string) => `lb:close:${matchId}`,
 } as const;

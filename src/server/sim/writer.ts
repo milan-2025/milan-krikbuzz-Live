@@ -1,6 +1,8 @@
 import type { OutcomeInput } from "@/shared/schemas";
+import { BALLS_PER_OVER } from "@/shared/overs";
 import { computeScoreboard, type Scoreboard } from "@/shared/scoreboard";
-import type { Delivery, MatchStatus, NewDelivery, ServerMessage } from "@/shared/types";
+import { runsInOver } from "@/shared/scoring";
+import type { Delivery, MatchStatus, NewDelivery } from "@/shared/types";
 import { getConfig } from "@/server/lib/config";
 import { AppError } from "@/server/lib/errors";
 import { keys } from "@/server/lib/keys";
@@ -20,6 +22,8 @@ import {
   scoreboardContext,
   type MatchDoc,
 } from "@/server/services/matches";
+import { publishToMatch } from "@/server/services/publish";
+import { finalizeOver, scoreOver, voidOvers, type OverRef } from "@/server/services/scoring";
 import { nextDelivery } from "./engine";
 import { cycleOpenMessage, windowMessages } from "./prediction-window";
 import { createRng, type Rng } from "./rng";
@@ -47,14 +51,6 @@ async function loadMatch(matchId: string): Promise<MatchDoc> {
   return match;
 }
 
-async function publish(matchId: string, message: ServerMessage): Promise<void> {
-  try {
-    await getRedis().publish(keys.matchChannel(matchId), JSON.stringify(message));
-  } catch (error) {
-    logger.warn({ err: error, matchId, type: message.type }, "could not publish");
-  }
-}
-
 function statusFor(scoreboard: Scoreboard): MatchStatus {
   if (scoreboard.matchComplete) return "completed";
   if (scoreboard.innings === 1 && scoreboard.inningsComplete) return "innings_break";
@@ -68,7 +64,12 @@ async function syncStatus(match: MatchDoc, scoreboard: Scoreboard): Promise<void
     scoreboard.innings === 1 && scoreboard.inningsComplete ? 2 : scoreboard.innings;
   if (status === match.status && currentInnings === match.currentInnings) return;
   await matchesCollection().updateOne({ _id: match._id }, { $set: { status, currentInnings } });
-  await publish(match._id, { type: "status", status, cycle: match.cycle, innings: currentInnings });
+  await publishToMatch(match._id, {
+    type: "status",
+    status,
+    cycle: match.cycle,
+    innings: currentInnings,
+  });
 }
 
 /** Starts the next cycle straight away (seq carries on, it is never reset). */
@@ -82,8 +83,8 @@ async function startCycle(current: MatchDoc): Promise<MatchDoc> {
   );
   if (!match) throw new AppError("not_found", "This match does not exist.");
   await refreshScoreboard(match);
-  await publish(matchId, { type: "status", status: "live", cycle: match.cycle, innings: 1 });
-  await publish(matchId, cycleOpenMessage());
+  await publishToMatch(matchId, { type: "status", status: "live", cycle: match.cycle, innings: 1 });
+  await publishToMatch(matchId, cycleOpenMessage());
   logger.info({ matchId, cycle: match.cycle }, "new cycle started");
   return match;
 }
@@ -124,8 +125,9 @@ export function bowlNext(matchId: string, forced?: OutcomeInput): Promise<Record
       oversPerInnings: context.oversPerInnings,
       after: recorded.scoreboard,
     })) {
-      await publish(matchId, message);
+      await publishToMatch(matchId, message);
     }
+    await afterOver(matchId, balls, delivery, recorded.scoreboard, context.oversPerInnings);
     return recorded;
   });
 }
@@ -142,9 +144,50 @@ async function closeCycle(match: MatchDoc): Promise<void> {
       .set(keys.inningsClosed(match._id, match.cycle, 1), "1", "EX", OVER_STARTED_TTL_S)
       .set(keys.inningsClosed(match._id, match.cycle, 2), "1", "EX", OVER_STARTED_TTL_S)
       .exec();
+    // Overs left without a result (e.g. a reset mid-innings) will never be bowled.
+    const overs = Array.from({ length: match.oversPerInnings }, (_, over) => over);
+    await voidOvers(match._id, match.cycle, 1, overs);
+    await voidOvers(match._id, match.cycle, 2, overs);
   } catch (error) {
     logger.error({ err: error, matchId: match._id }, "could not close the old cycle's predictions");
   }
+}
+
+/**
+ * After the ball is out (§3 step 5): when it ends its over (6th legal ball) or its innings
+ * (runs so far, §8 M4), store the over's result now, void overs that will never be bowled,
+ * and start giving out points in the background. Never throws: the ball is already out.
+ */
+async function afterOver(
+  matchId: string,
+  balls: readonly Delivery[],
+  delivery: NewDelivery,
+  after: Scoreboard,
+  oversPerInnings: number,
+): Promise<void> {
+  const overDone = delivery.legal && delivery.ballInOver === BALLS_PER_OVER;
+  const inningsDone = after.inningsComplete || after.matchComplete;
+  if (!overDone && !inningsDone) return;
+
+  const { cycle, innings, over } = delivery;
+  const ref: OverRef = { matchId, cycle, innings, over };
+  try {
+    const runs = runsInOver([
+      ...balls.filter((b) => b.cycle === cycle && b.innings === innings && b.over === over),
+      delivery,
+    ]);
+    await finalizeOver(ref, runs);
+    if (inningsDone && over + 1 < oversPerInnings) {
+      const never = Array.from({ length: oversPerInnings - over - 1 }, (_, i) => over + 1 + i);
+      await voidOvers(matchId, cycle, innings, never);
+    }
+  } catch (error) {
+    logger.error({ err: error, ...ref }, "could not store the over's result");
+    return;
+  }
+  scoreOver(ref).catch((error: unknown) =>
+    logger.error({ err: error, ...ref }, "scoring the over failed; the leader will retry"),
+  );
 }
 
 /** True when this delivery will end its innings (same shared rules as the scoreboard). */

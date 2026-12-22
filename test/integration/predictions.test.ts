@@ -25,6 +25,7 @@ function request(over: Partial<PredictionRequest> = {}): PredictionRequest {
     over: 3,
     userId: `user-${randomUUID().slice(0, 8)}`,
     bucket: "6-10",
+    name: "Test Fan",
     ...over,
   };
 }
@@ -45,7 +46,17 @@ describe("placePrediction (one Lua script: lock check + HSETNX)", () => {
     const result = await placePrediction(r, now);
     expect(result).toEqual({
       outcome: "ok",
-      prediction: { ...r, status: "open", points: null, createdAt: now.toISOString() },
+      prediction: {
+        matchId: r.matchId,
+        cycle: r.cycle,
+        innings: r.innings,
+        over: r.over,
+        userId: r.userId,
+        bucket: r.bucket,
+        status: "open",
+        points: null,
+        createdAt: now.toISOString(),
+      },
     });
     const hash = keys.predictions(r.matchId, r.cycle, r.innings, r.over);
     expect(await getRedis().hget(hash, r.userId)).toBe("6-10");
@@ -182,7 +193,12 @@ describe("PredictionFlusher (Redis stream → MongoDB bulkWrite)", () => {
     const r = request();
     await placePrediction(r);
     await predictionsCollection().insertOne({
-      ...r,
+      matchId: r.matchId,
+      cycle: r.cycle,
+      innings: r.innings,
+      over: r.over,
+      userId: r.userId,
+      bucket: r.bucket,
       status: "scored",
       points: 10,
       createdAt: new Date(),
@@ -234,7 +250,8 @@ describe("the simulator moves the prediction window", () => {
       expect((await placePrediction({ ...fan, innings: 2, userId: "now" })).outcome).toBe("ok");
 
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const window = messages.filter((m) => m.type === "predictions");
+      const window = messages.filter((m) => m.type === "predictions" && m.state !== "scored");
+      // "scored" comes from background scoring (phase 17); see scoring.test.ts.
       expect(window).toEqual([
         { type: "predictions", innings: 1, over: 0, state: "locked" },
         { type: "predictions", innings: 2, over: 0, state: "open" },

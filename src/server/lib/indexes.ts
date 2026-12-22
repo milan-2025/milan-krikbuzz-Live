@@ -21,5 +21,10 @@ export async function ensureIndexes(): Promise<void> {
         { matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 },
         { unique: true, name: "one_per_fan_per_over" },
       ),
+    // `scores`: one row per fan per match, and the leaderboard order.
+    db
+      .collection("scores")
+      .createIndex({ matchId: 1, userId: 1 }, { unique: true, name: "one_per_fan" }),
+    db.collection("scores").createIndex({ matchId: 1, points: -1 }, { name: "match_points" }),
   ]);
 }

@@ -30,7 +30,8 @@ const PREDICTION_HASH_TTL_S = 24 * 60 * 60;
  * - the over has started, or its innings is over → "locked" (423)
  * - innings 2 while innings 1 is still going → "not_open" (400)
  * - HSETNX finds the fan already there → "duplicate" (409)
- * - otherwise stored, and queued on the stream for the MongoDB flushers → "ok" (201)
+ * - otherwise stored, queued on the stream for the MongoDB flushers, and the fan's name kept
+ *   for the leaderboard → "ok" (201)
  */
 const PREDICT = defineScript(`
 if redis.call("EXISTS", KEYS[1]) == 1 or redis.call("EXISTS", KEYS[2]) == 1 then
@@ -43,6 +44,7 @@ if redis.call("HSETNX", KEYS[4], ARGV[2], ARGV[3]) == 0 then
   return "duplicate"
 end
 redis.call("EXPIRE", KEYS[4], ARGV[8])
+redis.call("HSET", KEYS[6], ARGV[2], ARGV[9])
 redis.call("XADD", KEYS[5], "*",
   "matchId", ARGV[4], "cycle", ARGV[5], "innings", ARGV[1], "over", ARGV[6],
   "userId", ARGV[2], "bucket", ARGV[3], "createdAt", ARGV[7])
@@ -56,6 +58,8 @@ export interface PredictionRequest {
   over: number;
   userId: string;
   bucket: Bucket;
+  /** Shown on the leaderboard; not part of the prediction itself. */
+  name: string;
 }
 
 export type PredictionResult =
@@ -67,7 +71,7 @@ export async function placePrediction(
   request: PredictionRequest,
   now = new Date(),
 ): Promise<PredictionResult> {
-  const { matchId, cycle, innings, over, userId, bucket } = request;
+  const { matchId, cycle, innings, over, userId, bucket, name } = request;
   const outcome = await runScript(
     getRedis(),
     PREDICT,
@@ -77,14 +81,20 @@ export async function placePrediction(
       keys.inningsClosed(matchId, cycle, 1),
       keys.predictions(matchId, cycle, innings, over),
       keys.predictionStream(),
+      keys.leaderboardNames(matchId),
     ],
-    [innings, userId, bucket, matchId, cycle, over, now.getTime(), PREDICTION_HASH_TTL_S],
+    [innings, userId, bucket, matchId, cycle, over, now.getTime(), PREDICTION_HASH_TTL_S, name],
   );
   if (outcome === "ok") {
     return {
       outcome,
       prediction: {
-        ...request,
+        matchId,
+        cycle,
+        innings,
+        over,
+        userId,
+        bucket,
         status: "open",
         points: null,
         createdAt: now.toISOString(),

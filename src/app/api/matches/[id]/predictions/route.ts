@@ -35,6 +35,7 @@ export const POST = route<Context>(async (req, { params }) => {
     over: body.over,
     userId: user.id,
     bucket: body.bucket,
+    name: user.name,
   });
 
   switch (result.outcome) {

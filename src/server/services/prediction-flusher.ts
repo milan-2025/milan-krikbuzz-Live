@@ -6,6 +6,7 @@ import { keys } from "@/server/lib/keys";
 import { logger } from "@/server/lib/logger";
 import { withTimeout } from "@/server/lib/timeout";
 import { predictionsCollection, type PredictionDoc } from "./predictions";
+import { applyOverResult, parseOverResult, type OverRef } from "./scoring";
 
 export const FLUSH_GROUP = "flushers";
 const FLUSH_INTERVAL_MS = 1_000;
@@ -129,15 +130,32 @@ export class PredictionFlusher {
     return reply?.[0]?.[1] ?? [];
   }
 
+  /**
+   * Rows written after their over was scored (or voided) would stay "open". Checked AFTER the
+   * write: scoring sets the result before it updates rows, so one side always catches them.
+   */
+  private async settleScoredOvers(overs: OverRef[]): Promise<void> {
+    if (overs.length === 0) return;
+    const raw = await this.options.redis.mget(
+      ...overs.map((o) => keys.overResult(o.matchId, o.cycle, o.innings, o.over)),
+    );
+    for (const [i, ref] of overs.entries()) {
+      const result = parseOverResult(raw[i] ?? null);
+      if (result) await applyOverResult(ref, result);
+    }
+  }
+
   private async writeBatch(entries: StreamEntry[]): Promise<number> {
     if (entries.length === 0) return 0;
     const operations: AnyBulkWriteOperation<PredictionDoc>[] = [];
+    const overs = new Map<string, OverRef>();
     for (const [id, fields] of entries) {
       const doc = toDoc(fields);
       if (!doc) {
         logger.warn({ id }, "dropping a malformed prediction stream entry");
         continue;
       }
+      overs.set(`${doc.matchId}:${doc.cycle}:${doc.innings}:${doc.over}`, doc);
       const { matchId, cycle, innings, over, userId } = doc;
       operations.push({
         updateOne: {
@@ -160,6 +178,7 @@ export class PredictionFlusher {
         // Two upserts of the same new row can race on the unique index: the row is there.
         if (!onlyDuplicateKeys(error)) throw error;
       }
+      await this.settleScoredOvers([...overs.values()]);
     }
 
     const ids = entries.map(([id]) => id);

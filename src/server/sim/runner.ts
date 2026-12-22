@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
 import { keys } from "@/server/lib/keys";
+import { retryPendingScoring } from "@/server/services/scoring";
 import { logger } from "@/server/lib/logger";
 import { getIntervalMs, isPaused } from "./controls";
 import { LeaderElection } from "./leader";
@@ -79,6 +80,12 @@ export class SimRunner {
       interval = await getIntervalMs(this.options.matchId);
       if (!(await isPaused(this.options.matchId)) && this.election.isLeader) {
         await bowlNext(this.options.matchId);
+      }
+      if (this.election.isLeader) {
+        // In the background, so a slow retry never delays the next ball.
+        retryPendingScoring(this.options.matchId).catch((error: unknown) =>
+          logger.error({ err: error }, "checking pending over scores failed"),
+        );
       }
     } catch (error) {
       logger.error({ err: error, matchId: this.options.matchId }, "simulator tick failed");
