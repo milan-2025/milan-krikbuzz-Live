@@ -4,6 +4,16 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/client/api";
+import {
+  askProblem,
+  exampleQuestions,
+  retrying,
+  withAnswer,
+  withFailure,
+  withQuestion,
+  type AskExchange,
+} from "@/client/ask";
+import type { Session } from "@/client/session";
 import { EMPTY_CHAT, withMessages, withStand, type ChatState } from "@/client/chat";
 import { scoreAnnouncement } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
@@ -16,8 +26,9 @@ import { AskAiButton, BottomTabs, type MatchTab } from "./BottomTabs";
 import { Celebration, type CelebrationKind } from "./Celebration";
 import { ScoreBar } from "./ScoreBar";
 import { Scorecard } from "./Scorecard";
+import { LiveAskBox } from "./LiveAskBox";
 import { PredictPanel, type LeaderboardPush, type ScoredPush } from "./PredictPanel";
-import { AskPanel } from "./SidePanels";
+import { useAuth } from "../auth/AuthProvider";
 
 /** §10 Performance: the Chat tab's code loads only when it is first shown. */
 const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), {
@@ -25,6 +36,16 @@ const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), 
     <section className="card p-5" aria-label="Chat" aria-busy="true">
       <p className="text-xs font-extrabold tracking-wider text-brand-text uppercase">Chat</p>
       <div className="mt-3 h-64 animate-pulse rounded-2xl bg-surface-sunken" />
+    </section>
+  ),
+});
+
+/** §10 Performance: so is the Ask tab's. */
+const AskPanel = dynamic(() => import("./AskPanel").then((m) => m.AskPanel), {
+  loading: () => (
+    <section className="card p-5" aria-label="Ask AI" aria-busy="true">
+      <p className="text-xs font-extrabold tracking-wider text-brand-text uppercase">Ask AI</p>
+      <div className="mt-3 h-48 animate-pulse rounded-2xl bg-surface-sunken" />
     </section>
   ),
 });
@@ -88,6 +109,73 @@ export function MatchCentre({
   const [chat, setChat] = useState<ChatState>(EMPTY_CHAT);
   const isDesktop = useIsDesktop();
   const celebrating = useRef(false);
+  const { session, requireSignIn, signOut } = useAuth();
+  const [asks, setAsks] = useState<AskExchange[]>([]);
+  const [askFocus, setAskFocus] = useState(0);
+  const askIds = useRef(0);
+
+  /** Sends one question; the answer (or what went wrong) lands in the same bubble. */
+  const runAsk = useCallback(
+    async function run(id: number, question: string, signedIn: Session): Promise<void> {
+      try {
+        const answer = await api.ask(match.id, { question }, { token: signedIn.token });
+        const upTo = live.balls.length > 0 ? live.scoreboard.overs : null;
+        setAsks((list) => withAnswer(list, id, answer, upTo));
+      } catch (error) {
+        const problem = askProblem(error);
+        if (problem.kind === "sign_in_again") {
+          setAsks((list) => withFailure(list, id, "Please sign in again to ask.", true));
+          signOut();
+          requireSignIn({
+            mode: "signin",
+            fresh: true,
+            reason: "Please sign in again to ask your question.",
+            onSignedIn: (fresh) => {
+              setAsks((list) => retrying(list, id));
+              void run(id, question, fresh);
+            },
+          });
+        } else {
+          setAsks((list) => withFailure(list, id, problem.message, problem.retry));
+        }
+      }
+    },
+    [match.id, live, signOut, requireSignIn],
+  );
+
+  /** Signed out: the join sheet first, then the question goes (§10 Onboarding). */
+  const ask = useCallback(
+    (raw: string) => {
+      const question = raw.trim();
+      if (!question) return;
+      const id = ++askIds.current;
+      const start = (signedIn: Session) => {
+        setAsks((list) => withQuestion(list, id, question));
+        void runAsk(id, question, signedIn);
+      };
+      if (session) start(session);
+      else
+        requireSignIn({
+          reason: "Join free to ask the AI anything about this match.",
+          onSignedIn: start,
+        });
+    },
+    [session, requireSignIn, runAsk],
+  );
+
+  const retryAsk = useCallback(
+    (id: number) => {
+      const exchange = asks.find((e) => e.id === id);
+      if (!exchange) return;
+      const again = (signedIn: Session) => {
+        setAsks((list) => retrying(list, id));
+        void runAsk(id, exchange.question, signedIn);
+      };
+      if (session) again(session);
+      else requireSignIn({ reason: "Join free to ask the AI.", onSignedIn: again });
+    },
+    [asks, session, requireSignIn, runAsk],
+  );
 
   const endCelebration = useCallback(() => {
     celebrating.current = false;
@@ -182,6 +270,21 @@ export function MatchCentre({
   }, [feed, commentary, scoreboard]);
 
   const aiWritten = Object.keys(commentary).length > 0;
+  const chasing =
+    scoreboard.innings === 2 && scoreboard.cards[1]
+      ? teamName(match, scoreboard.cards[1].battingTeam)
+      : null;
+  const examples = exampleQuestions(scoreboard, chasing);
+  const askPanel = (
+    <AskPanel
+      exchanges={asks}
+      examples={examples}
+      signedIn={session === undefined ? undefined : session !== null}
+      onAsk={ask}
+      onRetry={retryAsk}
+      focusRequest={askFocus}
+    />
+  );
   // On phones only the chosen tab shows; on desktop both side panels always show.
   const shown = (section: MatchTab) => (tab === section ? "" : "hidden lg:block");
 
@@ -214,11 +317,22 @@ export function MatchCentre({
         <div
           className={`${tab === "live" || tab === "ask" ? "" : "hidden lg:block"} space-y-4 lg:order-2`}
         >
-          {tab === "ask" ? (
-            <AskPanel onBack={() => setTab("live")} />
+          {tab === "ask" && !isDesktop ? (
+            askPanel
           ) : (
             <>
               <AtTheCrease scoreboard={scoreboard} />
+              {/* Desktop: the whole Ask panel sits here. Phones: one line that opens the tab. */}
+              {isDesktop ? (
+                askPanel
+              ) : (
+                <LiveAskBox
+                  onAsk={(question) => {
+                    setTab("ask");
+                    ask(question);
+                  }}
+                />
+              )}
               <div className="flex items-center justify-between gap-3">
                 <div
                   role="group"
@@ -269,9 +383,9 @@ export function MatchCentre({
       </main>
 
       {/* §10: floats bottom-right on the Live tab. On desktop the Live view is always there. */}
-      {tab !== "ask" && (
+      {(tab !== "ask" || isDesktop) && (
         <AskAiButton
-          onClick={() => setTab("ask")}
+          onClick={() => (isDesktop ? setAskFocus((n) => n + 1) : setTab("ask"))}
           className={tab === "live" ? "" : "hidden lg:inline-flex"}
         />
       )}

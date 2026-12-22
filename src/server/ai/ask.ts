@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUSY_ANSWER, REFUSAL, REFUSAL_HINDI, SLOW_ANSWER, UNAVAILABLE_ANSWER } from "@/shared/ask";
 import { limiter } from "@/server/jobs/queue";
 import { logger } from "@/server/lib/logger";
 import {
@@ -31,15 +32,7 @@ export const ASK_CONCURRENCY = 20;
 /** Don't start an AI call with less time than this left: answer from the template instead. */
 const MIN_CALL_MS = 1_200;
 
-/** §8 M6 b, word for word. */
-export const REFUSAL =
-  "Sorry, I can only answer questions about this match's stored data, and I don't have that.";
-const REFUSAL_HINDI =
-  "माफ़ कीजिए, मैं सिर्फ़ इस मैच के स्टोर किए गए डेटा के बारे में बता सकता हूँ, और मेरे पास यह जानकारी नहीं है।";
-export const SLOW_ANSWER =
-  "Sorry, I couldn't get that answer in time. Please try again in a moment.";
-export const BUSY_ANSWER = "Lots of fans are asking right now. Please try again in a few seconds.";
-export const UNAVAILABLE_ANSWER = "Ask AI isn't available right now. Please try again later.";
+export { BUSY_ANSWER, REFUSAL, SLOW_ANSWER, UNAVAILABLE_ANSWER } from "@/shared/ask";
 
 /** How the answer was made, for the log and tests. Not sent to fans (§6 is `{ answer }`). */
 export type AskSource = "ai" | "template" | "refusal" | "fallback";

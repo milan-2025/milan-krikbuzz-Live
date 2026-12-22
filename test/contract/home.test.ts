@@ -74,6 +74,8 @@ describe("GET /match/:id (Live tab)", () => {
       expect(visible).toContain("Commentary");
       expect(visible).toMatch(/Over \d+/);
       for (const label of ["Live", "Predict", "Chat", "Ask AI"]) expect(visible).toContain(label);
+      // The Live tab's ask box (design, phone page 2).
+      expect(html).toContain('placeholder="Ask anything about this match"');
       // The page carries this cycle's deliveries so the browser can keep the scoreboard live.
       expect(html).toContain("nonStrikerId");
     },

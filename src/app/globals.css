@@ -440,7 +440,28 @@
 }
 
 /* §10: replace motion with simple colour changes. */
+/* Ask AI's "typing" dots (§10: a typing indicator). Under reduced motion they stay still. */
+.ask-typing-dot {
+  animation: ask-typing 1s ease-in-out infinite;
+}
+@keyframes ask-typing {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ask-typing-dot {
+    animation: none;
+    opacity: 0.6;
+  }
   /* Celebrations become a short, still colour tint; nothing moves or shakes. */
   .celebrate-burst,
   .celebrate-fly,

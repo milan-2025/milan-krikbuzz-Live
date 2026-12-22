@@ -32,7 +32,7 @@ correctness-critical algorithm).
 | 21 ✅ | **AI base + commentary** [§13.9]: provider adapter (+ mock), job runner (timeouts, concurrency), commentary worker + template fallback, LLM moderation step | H | feed shows AI lines; slow-provider test |
 | 22 ✅ | **Ask tools** [§13.9]: `getScore`, `getTopScorers`, … `getFallOfWickets`, unit-tested | M | `pnpm test` |
 | 23 ✅ | **Ask route** [§13.9]: tool selection, number guard + retry + template, refusal, rate limit, 8s timeout | H | curl questions incl. "will it rain?" |
-| 24 | **Ask tab UI** [§13.9]: example chips, answer bubbles + tables, Live-tab ask box, desktop panel | M | ask in the browser |
+| 24 ✅ | **Ask tab UI** [§13.9]: example chips, answer bubbles (no tables: decision 9), Live-tab ask box, desktop panel | M | ask in the browser |
 | 25 | **Innings summary** [§13.10]: facts → LLM → 3 highlights (guarded), template fallback, feed card | M | `/simulate` to end an innings |
 | 26 | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | install app; go offline in DevTools |
 | 27 | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | allow notifications, force a wicket |
@@ -84,6 +84,11 @@ layout and screen content only where `architecture.md` says nothing.
    at once; read per ball inside the commentary job, never on the ball path. On by default
    (as §8 M6 describes); off means template lines and no AI calls for commentary. Chat
    moderation and Ask AI are not affected. If the setting can't be read, commentary uses templates.
+9. **Ask answers are bubbles without tables (phase 24).** The phone design (page 5) shows a
+   table under some answers, but §6 fixes the response as `{ answer }` and §10 says "answers as
+   chat bubbles", so the answer text carries the facts. The design's "From stored ball data · up
+   to 12.4 overs" note is shown under each answer. On desktop the Ask panel sits under "At the
+   crease" in the centre column (the design puts it after the feed, which is 60 balls long).
 
 ## Local environment notes
 

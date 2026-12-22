@@ -1,6 +1,7 @@
 import type { Scoreboard } from "@/shared/scoreboard";
 import type {
   AdminSettingsInput,
+  AskInput,
   ChatInput,
   LoginInput,
   PredictionInput,
@@ -20,6 +21,8 @@ import type {
 
 /** Every request gives up after this long, so the UI can show "Try again" (§10 States). */
 export const API_TIMEOUT_MS = 8_000;
+/** Ask may take the server's full 8 s (§8 M6 b), plus the trip. */
+export const ASK_TIMEOUT_MS = 11_000;
 
 /** An error from the API, in the contract's `{ error: { code, message } }` shape (§6). */
 export class ApiError extends Error {
@@ -71,6 +74,8 @@ export interface ApiClient {
   leaderboard(id: string, options?: RequestOptions): Promise<LeaderboardRow[]>;
   /** Sends a chat message to the fan's stand. */
   chat(id: string, input: ChatInput, options: RequestOptions): Promise<ChatMessage>;
+  /** Asks the AI about this match. Allows a little over the server's 8 s budget. */
+  ask(id: string, input: AskInput, options: RequestOptions): Promise<string>;
   /** Admin only (decision 8). */
   adminSettings(options: RequestOptions): Promise<AdminSettings>;
   updateAdminSettings(input: AdminSettingsInput, options: RequestOptions): Promise<AdminSettings>;
@@ -173,6 +178,13 @@ export function createApiClient({
           options,
         )
       ).message,
+    ask: async (matchId, input, options) =>
+      (
+        await request<{ answer: string }>("POST", `/api/matches/${id(matchId)}/ask`, input, {
+          timeoutMs: ASK_TIMEOUT_MS,
+          ...options,
+        })
+      ).answer,
     adminSettings: async (options) =>
       (await request<{ settings: AdminSettings }>("GET", "/api/admin/settings", undefined, options))
         .settings,
