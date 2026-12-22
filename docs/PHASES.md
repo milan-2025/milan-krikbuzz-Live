@@ -26,7 +26,7 @@ correctness-critical algorithm).
 | 15 ✅ | **Auth UI** [§13.3/6]: create account / sign in sheet, errors inline, token storage, "sign in when needed" | M | sign up, sign in, wrong password, duplicate email |
 | 16 ✅ | **Predictions server** [§13.7]: Lua lock+HSETNX, `POST /predictions` (201/409/423/400), 1s Mongo flusher, `predictions` WS messages | H | contract tests; curl a prediction |
 | 17 ✅ | **Scoring + leaderboard** [§13.7]: idempotent over scoring, `ZINCRBY`, ties, `scores` persistence, `GET /leaderboard`, throttled WS broadcast | H | predict, wait an over, see points |
-| 18 | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |
+| 18 ✅ | **Predict tab UI** [§13.7]: question card, your last overs, leaderboard with your row pinned, desktop panel | M | play the game in the browser |
 | 19 | **Chat server** [§13.8]: stands, `POST /chat`, sliding-window rate limit, local moderation, publish + 500 ms batches, `insertMany` flusher, TTL | M | contract tests (201/422/429) |
 | 20 | **Chat tab UI** [§13.8]: stand header, messages, quick reactions, input, wicket dividers, desktop panel | M | chat between two browsers |
 | 21 | **AI base + commentary** [§13.9]: provider adapter (+ mock), job runner (timeouts, concurrency), commentary worker + template fallback, LLM moderation step | H | feed shows AI lines; slow-provider test |

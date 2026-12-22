@@ -4,9 +4,8 @@ import type { ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 
 /**
- * The Predict + Leaderboard, Chat and Ask AI sections. On phones each one is a tab; on desktop
- * (≥ 1024px) Predict + Leaderboard and Chat sit beside the feed (§10). Their phases fill them in;
- * until then each says plainly what is coming. Watching needs no account; these ask for one
+ * The Chat and Ask AI sections. On phones each one is a tab; on desktop (≥ 1024px) Chat sits
+ * beside the feed (§10). Their phases fill them in; until then each says plainly what is coming. Watching needs no account; these ask for one
  * only when the fan wants to take part (§10 Onboarding).
  */
 
@@ -45,34 +44,6 @@ function Panel({ label, title, children }: { label: string; title: string; child
 const Soon = ({ children }: { children: ReactNode }) => (
   <p className="mt-2 text-ink-muted">{children}</p>
 );
-
-export function PredictPanel() {
-  return (
-    <div className="space-y-4">
-      <Panel label="Predict" title="How many runs in the next over?">
-        <Soon>Guess the runs in each over, win points and climb the leaderboard.</Soon>
-        <ul className="mt-4 grid grid-cols-3 gap-2" aria-label="Answers you will pick from">
-          {["0 to 5", "6 to 10", "11 or more"].map((answer) => (
-            <li
-              key={answer}
-              className="grid min-h-12 place-items-center rounded-xl border border-line bg-surface-sunken px-2 text-center text-sm font-bold text-ink-muted"
-            >
-              {answer}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm font-semibold">Opening very soon!</p>
-        <JoinToTakePart
-          action="Join free to predict"
-          reason="Join free to guess the runs in each over and climb the leaderboard."
-        />
-      </Panel>
-      <Panel label="Leaderboard" title="Top predictors">
-        <Soon>The best guessers of this match show up here, with your own rank pinned.</Soon>
-      </Panel>
-    </div>
-  );
-}
 
 export function ChatPanel() {
   return (

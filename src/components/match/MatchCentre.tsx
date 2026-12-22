@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/client/api";
 import { scoreAnnouncement } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
+import { useIsDesktop } from "@/client/media";
 import { MatchFeed, type FeedState } from "@/client/ws";
 import type { BallMessage, Delivery, MatchStatus, PublicMatch } from "@/shared/types";
 import { AtTheCrease } from "./AtTheCrease";
@@ -13,7 +14,8 @@ import { AskAiButton, BottomTabs, type MatchTab } from "./BottomTabs";
 import { Celebration, type CelebrationKind } from "./Celebration";
 import { ScoreBar } from "./ScoreBar";
 import { Scorecard } from "./Scorecard";
-import { AskPanel, ChatPanel, PredictPanel } from "./SidePanels";
+import { PredictPanel, type LeaderboardPush, type ScoredPush } from "./PredictPanel";
+import { AskPanel, ChatPanel } from "./SidePanels";
 
 type LiveView = "commentary" | "scorecard";
 
@@ -61,6 +63,9 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
   const [announcement, setAnnouncement] = useState({ polite: "", urgent: "" });
   const [tab, setTab] = useState<MatchTab>("live");
   const [view, setView] = useState<LiveView>("commentary");
+  const [leaderboardPush, setLeaderboardPush] = useState<LeaderboardPush | null>(null);
+  const [scoredPush, setScoredPush] = useState<ScoredPush | null>(null);
+  const isDesktop = useIsDesktop();
   const celebrating = useRef(false);
 
   const endCelebration = useCallback(() => {
@@ -122,6 +127,10 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
             setScoreboard(live.scoreboard);
             setFeed([]);
           }
+        } else if (message.type === "leaderboard") {
+          setLeaderboardPush({ top: message.top, at: Date.now() });
+        } else if (message.type === "predictions" && message.state === "scored") {
+          setScoredPush({ innings: message.innings, over: message.over, at: Date.now() });
         } else if (message.type === "commentary") {
           setCommentary((all) => ({ ...all, [message.ballSeq]: message.text }));
         }
@@ -165,7 +174,16 @@ export function MatchCentre({ match, deliveries, recent, lastSeq }: MatchCentreP
 
       <main className="mx-auto max-w-3xl px-4 py-4 lg:grid lg:max-w-7xl lg:grid-cols-[18rem_minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
         <aside className={`${shown("predict")} lg:order-1`} aria-label="Predict and leaderboard">
-          <PredictPanel />
+          <PredictPanel
+            match={match}
+            deliveries={live.balls}
+            scoreboard={scoreboard}
+            status={status}
+            cycle={live.cycle}
+            active={tab === "predict" || isDesktop}
+            leaderboardPush={leaderboardPush}
+            scoredPush={scoredPush}
+          />
         </aside>
 
         <div

@@ -20,6 +20,8 @@ export interface AuthRequest {
   reason?: string;
   /** Runs once they're in, so the thing they tapped can carry on. */
   onSignedIn?: (session: Session) => void;
+  /** Always show the sheet, even with a stored session (its token was just refused). */
+  fresh?: boolean;
 }
 
 interface AuthContextValue {
@@ -46,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const requireSignIn = useCallback(
     (next: AuthRequest = {}) => {
-      if (session) next.onSignedIn?.(session);
+      if (session && !next.fresh) next.onSignedIn?.(session);
       else setRequest(next);
     },
     [session],
