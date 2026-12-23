@@ -51,9 +51,10 @@ export function WicketAlertButton({
     let current = true;
     void Promise.resolve()
       .then(async (): Promise<View> => {
-        const support = pushSupport(currentDevice());
+        const device = currentDevice();
+        const support = pushSupport(device);
         if (support !== "ready") return { kind: "unavailable", support };
-        const state = await alertState(matchId);
+        const state = await alertState(matchId, device.publicKey);
         return { kind: state === "on" ? "on" : state === "denied" ? "denied" : "off" };
       })
       .catch((): View => ({ kind: "off" }))

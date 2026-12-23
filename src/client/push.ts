@@ -79,6 +79,21 @@ export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+/**
+ * Was this subscription made with the server's current key? With an earlier one, the push service
+ * refuses every alert and the fan never hears why. A browser that doesn't tell counts as yes.
+ */
+export function madeWithKey(
+  subscription: { options?: { applicationServerKey?: ArrayBuffer | null } },
+  publicKey: string,
+): boolean {
+  const used = subscription.options?.applicationServerKey;
+  if (!used) return true;
+  const usedBytes = new Uint8Array(used);
+  const current = keyBytes(publicKey);
+  return usedBytes.length === current.length && usedBytes.every((b, i) => b === current[i]);
+}
+
 /** Which match this browser's alerts are for (the server keeps the same, by endpoint). */
 export const PUSH_MATCH_KEY = "krikbuzz:push:match";
 
@@ -119,10 +134,10 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 /** "on" when this browser already gets alerts for this match. */
 export type AlertState = "on" | "off" | "denied" | "other_match";
 
-export async function alertState(matchId: string): Promise<AlertState> {
+export async function alertState(matchId: string, publicKey: string): Promise<AlertState> {
   if (Notification.permission === "denied") return "denied";
   const existing = await (await registration()).pushManager.getSubscription();
-  if (!existing) return "off";
+  if (!existing || !madeWithKey(existing, publicKey)) return "off";
   const followed = storedMatch();
   return followed === matchId ? "on" : followed ? "other_match" : "off";
 }
@@ -155,12 +170,15 @@ export async function turnOnAlerts(
   }
   try {
     const reg = await registration();
-    const subscription =
-      (await reg.pushManager.getSubscription()) ??
-      (await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyBytes(publicKey),
-      }));
+    let subscription = await reg.pushManager.getSubscription();
+    if (subscription && !madeWithKey(subscription, publicKey)) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+    subscription ??= await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes(publicKey),
+    });
     const json = subscription.toJSON();
     await api.pushSubscribe(
       {

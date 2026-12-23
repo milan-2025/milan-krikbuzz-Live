@@ -188,7 +188,12 @@ export async function sendToMatch(
             } catch (error) {
               const status = statusOf(error);
               if (status === 404 || status === 410) gone.push(sub.endpoint);
-              else result.failed += 1;
+              else {
+                result.failed += 1;
+                // Once per wicket is enough. 401/403: the VAPID keys don't match the subscription.
+                if (result.failed === 1)
+                  logger.warn({ matchId, status }, "a wicket push was refused");
+              }
             }
           }),
         );
