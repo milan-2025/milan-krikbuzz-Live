@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseUrl, fanToken, getJson, postJson } from "../support/http";
+import { baseUrl, baseUrlB, fanToken, getJson, postJson } from "../support/http";
 
 /** GET /internal/metrics (§11 "Observability"): for this server and its private network only. */
 
@@ -58,7 +58,10 @@ describe("/internal", () => {
       // §12 point 5: a ball reaches fans in under a second.
       expect(body.broadcastMs.ballDelivery!.p95).toBeLessThan(1000);
       expect(asked(body)).toBe(asked(before) + 1);
-      expect(body.jobs.commentary!.done).toBeGreaterThan(0);
+      // Commentary is written by the copy that bowls the balls, which may be either one.
+      const other = (await (await fetch(`${baseUrlB()}/internal/metrics`)).json()) as Report;
+      const lines = [body, other].map((r) => r.jobs.commentary?.done ?? 0);
+      expect(lines[0]! + lines[1]!).toBeGreaterThan(0);
       expect(JSON.stringify(body)).not.toMatch(/mongodb:|redis:|secret|@/i);
     } finally {
       socket.close();

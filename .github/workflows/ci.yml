@@ -1,0 +1,77 @@
+# Every push and pull request (architecture.md §11.5, workflow 1). No secrets are used: the AI is
+# mocked and no push message is ever sent.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run that is still going.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - name: Unit tests
+        run: pnpm vitest run --project unit --reporter=default --reporter=junit --outputFile=reports/unit.xml
+
+      - name: Start MongoDB (replica set rs0) and Redis
+        run: docker compose -f docker-compose.dev.yml up -d --wait
+      - name: Integration, contract, WebSocket and AI tests
+        run: pnpm vitest run --project integration --project contract --reporter=default --reporter=junit --outputFile=reports/server.xml
+
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - name: Browser tests on a phone-sized screen
+        run: pnpm test:e2e
+
+      - run: pnpm build
+
+      - name: Keep the test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            reports/
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Settings for a throwaway run
+        run: echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+      # `--wait` fails unless both copies become healthy.
+      - name: Build the image and start two copies of it
+        run: docker compose -f docker-compose.dev.yml --profile app up -d --build --wait --wait-timeout 180
+      - name: Both copies answer
+        run: |
+          for port in 4001 4002; do
+            curl -fsS "http://localhost:$port/api/health/deep"
+            curl -fsS "http://localhost:$port/api/matches" | grep -q '"demo"'
+          done
+      - name: Logs of the copies
+        if: failure()
+        run: docker compose -f docker-compose.dev.yml --profile app logs app-a app-b

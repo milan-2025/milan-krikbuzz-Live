@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false --exclude \"./src/app/**\" --exclude \"./test/**\" server.ts",
+    "build": "next build && node scripts/build-server.mjs",
+    "start": "node scripts/start.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

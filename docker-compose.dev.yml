@@ -1,6 +1,37 @@
 # Local development: MongoDB (single-node replica set rs0, same as production) + Redis.
 # MongoDB listens on 27018 so it does not clash with a MongoDB already installed on 27017.
+#
+# Two copies of the production image, like the real servers (architecture.md §7), are optional:
+#   docker compose -f docker-compose.dev.yml --profile app up -d --build --wait
+#   → http://localhost:4001 and http://localhost:4002
+# They read .env, but always use the MongoDB and Redis below.
 name: krikbuzz-dev
+
+x-app: &app
+  profiles: ["app"]
+  image: krikbuzz:local
+  build:
+    context: .
+    args:
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
+  env_file: .env
+  depends_on:
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  # The graceful shutdown takes up to 30 s.
+  stop_grace_period: 35s
+  restart: unless-stopped
+
+# Set after .env, so these win. directConnection: rs0 calls itself "localhost:27018", which means
+# something else inside these containers.
+x-app-env: &app-env
+  NODE_ENV: production
+  PORT: "3000"
+  HOST: 0.0.0.0
+  MONGODB_URI: mongodb://mongo:27018/krikbuzz?directConnection=true
+  REDIS_URL: redis://:krikbuzz-dev@redis:6379
 
 services:
   mongo:
@@ -48,6 +79,24 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
+  app-a:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: docker-a
+      PUBLIC_BASE_URL: http://localhost:4001
+    ports:
+      - "4001:3000"
+
+  app-b:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: docker-b
+      PUBLIC_BASE_URL: http://localhost:4002
+    ports:
+      - "4002:3000"
 
 volumes:
   mongo-data:

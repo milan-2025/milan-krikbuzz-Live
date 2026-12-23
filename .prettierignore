@@ -1,5 +1,6 @@
 .next
 .next-*
+reports/
 test-results/
 playwright-report/
 dist

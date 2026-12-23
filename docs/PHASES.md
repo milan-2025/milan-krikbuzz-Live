@@ -40,7 +40,7 @@ correctness-critical algorithm).
 | 29 ✅ | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
 | 30 ✅ | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
 | 31 ✅ | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
-| 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
+| 32 ✅ | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `tune-sysctl.sh`, Mongo config + backup, WireGuard, `deploy.yml`, Stage B configs | H | dry-run deploy against a local compose |
 | 34 | **README + load-test scripts** [§13.13/14]: setup, env, deploy, disaster recovery, QA notes, k6 scripts, local load smoke | M | run k6 locally at small scale |
 | 35 | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
@@ -150,3 +150,12 @@ layout and screen content only where `architecture.md` says nothing.
   timers tick in 16 ms steps). It answers only requests made straight to the app from a
   private address: anything with `X-Forwarded-For` (all traffic through Caddy) gets a 404, so
   **phase 33's Caddyfile must keep sending that header** (Caddy does by default).
+- **Production build + Docker + CI (phase 32).** `pnpm build` makes `.next/` and `dist/server.js`;
+  `pnpm start` runs them with `.env`. The image: `docker build -t krikbuzz:local .` (Node 24,
+  non-root, no secrets inside; `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is a build argument because it is
+  built into the page, so **phase 33's deploy.yml must pass it**). Two copies like production, on
+  :4001 and :4002: `docker compose -f docker-compose.dev.yml --profile app up -d --build --wait`;
+  stop them with `docker compose -f docker-compose.dev.yml --profile app rm -sf app-a app-b`. They
+  use `.env`, so a real AI key there is really used. `docker stop` needs up to 30 s of grace
+  (`stop_grace_period: 35s`). CI (`.github/workflows/ci.yml`) runs on every push and pull request
+  and needs no GitHub secrets.

@@ -1,0 +1,24 @@
+# Only what the build needs. Secrets must never get into an image.
+.env
+.env.*
+.git
+.github
+.next
+.next-*
+dist
+node_modules
+coverage
+reports
+test-results
+playwright-report
+*.tsbuildinfo
+*.log
+docs
+deploy
+test
+**/*.test.ts
+vitest.config.ts
+playwright.config.ts
+Dockerfile
+.dockerignore
+docker-compose*.yml

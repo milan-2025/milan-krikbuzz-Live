@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import { isShuttingDown, markShuttingDown } from "./lifecycle";
 import { logger } from "./logger";
 import { withTimeout } from "./timeout";
@@ -19,6 +19,26 @@ export function onShutdown(name: string, run: ShutdownStep["run"]): void {
   steps.push({ name, run });
 }
 
+const answering = new WeakMap<Server, Set<ServerResponse>>();
+
+/**
+ * Keeps track of the requests being answered. `server.close()` can't tell us: it also waits for
+ * every WebSocket, and those are only closed in a later step.
+ */
+export function trackRequests(server: Server): void {
+  const open = new Set<ServerResponse>();
+  answering.set(server, open);
+  server.on("request", (_req, res: ServerResponse) => {
+    open.add(res);
+    res.once("close", () => open.delete(res));
+  });
+}
+
+async function requestsFinished(server: Server): Promise<void> {
+  const open = [...(answering.get(server) ?? [])];
+  await Promise.all(open.map((res) => new Promise((resolve) => res.once("close", resolve))));
+}
+
 /** Graceful shutdown (architecture.md §11.1, point 7). */
 export async function shutdown(server: Server, signal: string): Promise<void> {
   if (isShuttingDown()) return;
@@ -31,14 +51,15 @@ export async function shutdown(server: Server, signal: string): Promise<void> {
   }, HARD_DEADLINE_MS);
   hardDeadline.unref();
 
-  const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+  server.close();
   server.closeIdleConnections();
   try {
-    await withTimeout(closed, IN_FLIGHT_TIMEOUT_MS, "in-flight requests");
+    await withTimeout(requestsFinished(server), IN_FLIGHT_TIMEOUT_MS, "in-flight requests");
   } catch {
     logger.warn("in-flight requests still open after 10s, closing them");
-    server.closeAllConnections();
   }
+  // Only HTTP connections: WebSockets are closed gently by their own step below.
+  server.closeAllConnections();
 
   for (const step of [...steps].reverse()) {
     try {
@@ -55,6 +76,7 @@ export async function shutdown(server: Server, signal: string): Promise<void> {
 
 /** Logs every unhandled rejection; exits on an uncaught exception, because state may be corrupt. */
 export function installProcessHandlers(server: Server): void {
+  trackRequests(server);
   process.on("unhandledRejection", (reason) => {
     logger.error({ err: reason }, "unhandled promise rejection");
   });
