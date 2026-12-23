@@ -14,7 +14,7 @@ export default async function LoginPage({
   return (
     <>
       <AppHeader action={<span />} />
-      <main className="mx-auto max-w-md px-4 py-8">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-md px-4 py-8">
         <LoginScreen next={safeNextPath(params.next)} join={params.mode === "join"} />
       </main>
     </>

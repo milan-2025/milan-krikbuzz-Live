@@ -246,7 +246,7 @@ export function AskPanel({
                   aria-pressed={lang === option.lang}
                   disabled={listening}
                   onClick={() => chooseLang(option.lang)}
-                  className={`min-h-9 rounded-full px-3 text-xs font-bold ${
+                  className={`min-h-12 rounded-full px-4 text-sm font-bold ${
                     lang === option.lang ? "bg-brand text-brand-ink" : "text-ink-muted"
                   }`}
                 >
@@ -261,10 +261,21 @@ export function AskPanel({
                   browserSynth()?.cancel();
                   setSpeaking(false);
                 }}
-                className="btn btn-secondary min-h-9 px-3 text-xs"
+                className="btn btn-secondary min-h-12 px-4 text-sm"
               >
                 <span aria-hidden="true">🔇</span> Stop reading
               </button>
+            )}
+            {listening && (
+              <span aria-hidden="true" className="flex h-6 items-center gap-1">
+                {[0, 1, 2, 3, 4].map((bar) => (
+                  <span
+                    key={bar}
+                    className="mic-wave h-full w-1 rounded-full bg-wicket"
+                    style={{ animationDelay: `${bar * 110}ms` }}
+                  />
+                ))}
+              </span>
             )}
             <p role="status" className="min-h-5 text-sm font-semibold">
               {voiceNote}
@@ -378,7 +389,7 @@ function Answer({
             type="button"
             onClick={() => onRetry(exchange.id)}
             disabled={offline}
-            className="btn btn-secondary mt-2 min-h-11 text-sm disabled:opacity-50"
+            className="btn btn-secondary mt-2 min-h-12 text-sm disabled:opacity-50"
           >
             Try again
           </button>

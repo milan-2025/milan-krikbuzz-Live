@@ -12,7 +12,13 @@ import {
 } from "react";
 import type { AuthMode } from "@/client/auth-form";
 import { clearSession, useSession, type Session } from "@/client/session";
-import { AuthForm } from "./AuthForm";
+import dynamic from "next/dynamic";
+
+// Loaded only when the sheet opens, so pages don't carry the form (and its checks) up front.
+const AuthForm = dynamic(() => import("./AuthForm").then((m) => m.AuthForm), {
+  ssr: false,
+  loading: () => <p className="py-8 text-center text-ink-muted">Loading…</p>,
+});
 
 export interface AuthRequest {
   mode?: AuthMode;

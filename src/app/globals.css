@@ -373,6 +373,10 @@
     outline-offset: 2px;
     border-radius: 0.5rem;
   }
+  /* The skip link's target: focus lands there, but it's a page, not a control. */
+  main[tabindex="-1"]:focus {
+    outline: none;
+  }
 }
 
 @layer components {
@@ -444,6 +448,20 @@
 .ask-typing-dot {
   animation: ask-typing 1s ease-in-out infinite;
 }
+/* §10: animated mic waves while the fan speaks (transform only). */
+.mic-wave {
+  transform-origin: center;
+  animation: mic-wave 0.9s ease-in-out infinite;
+}
+@keyframes mic-wave {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
 @keyframes ask-typing {
   0%,
   80%,
@@ -461,6 +479,10 @@
   .ask-typing-dot {
     animation: none;
     opacity: 0.6;
+  }
+  .mic-wave {
+    animation: none;
+    transform: scaleY(0.6);
   }
   /* Celebrations become a short, still colour tint; nothing moves or shakes. */
   .celebrate-burst,

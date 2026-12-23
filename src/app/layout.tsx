@@ -37,6 +37,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
+        {/* §10 keyboard navigation: the first Tab jumps past the header to the page itself. */}
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-xl font-bold text-ink shadow-pop focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:bg-surface focus:px-4 focus:py-3"
+        >
+          Skip to content
+        </a>
         <ServiceWorker>
           <AuthProvider>{children}</AuthProvider>
         </ServiceWorker>

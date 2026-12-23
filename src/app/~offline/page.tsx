@@ -12,7 +12,7 @@ export default function OfflinePage() {
   return (
     <div className="min-h-dvh">
       <AppHeader />
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-3xl space-y-4 px-4 py-6">
         <section className="card p-5">
           <h1 className="text-xl font-black text-ink">You&apos;re offline</h1>
           <p className="mt-1 text-sm text-ink-muted">

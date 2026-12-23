@@ -11,15 +11,12 @@ export function AppHeader({ action, sticky = true }: { action?: ReactNode; stick
   return (
     <header className={`glass z-30 border-b border-line ${sticky ? "sticky top-0" : ""}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
-        <Link
-          href="/"
-          className="flex min-h-12 items-center gap-2.5 rounded-xl pr-2"
-          aria-label="Krikbuzz Live, home"
-        >
+        <Link href="/" className="flex min-h-12 items-center gap-2.5 rounded-xl pr-2">
           <LogoMark />
           <span className="text-xl font-extrabold tracking-tight">
             Krik<span className="text-brand-text">buzz</span>
           </span>
+          <span className="sr-only"> Live, home</span>
         </Link>
         <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />

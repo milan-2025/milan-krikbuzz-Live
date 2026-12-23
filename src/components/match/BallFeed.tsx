@@ -80,7 +80,7 @@ function BallCard({ item }: { item: FeedItem }) {
   const chip = ball.wicket ? "W" : ball.extras.type ? extraChip(ball) : String(ball.runsBat);
   return (
     <li
-      className={`card flex animate-ball-in gap-4 p-4 ${
+      className={`card flex animate-ball-in gap-4 p-4 [contain-intrinsic-size:auto_6rem] [content-visibility:auto] ${
         tone === "wicket"
           ? "border-wicket/60 bg-[color-mix(in_srgb,var(--wicket)_8%,var(--surface))]"
           : tone === "boundary"

@@ -37,7 +37,7 @@ correctness-critical algorithm).
 | 26 ✅ | **PWA + offline scorecard** [§13.11]: manifest, Serwist, IndexedDB cache, offline banner | M | `pnpm preview` → install app; go offline in DevTools |
 | 27 ✅ | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | `pnpm preview` → 🔔 on the match page, allow, force a wicket |
 | 28 ✅ | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | Chrome/Edge: Ask AI → 🎙️, speak, check the words, tap Ask; the answer is read aloud |
-| 29 | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
+| 29 ✅ | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
 | 30 | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
 | 31 | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
 | 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
@@ -121,3 +121,11 @@ layout and screen content only where `architecture.md` says nothing.
   Edge, Safari; not Firefox). Recognition in Chrome/Edge runs on the browser maker's servers, so
   it needs the internet; the app itself never records audio. The heard words go into the box and
   are sent only when the fan taps Ask; only answers to spoken questions are read aloud.
+- **Polish + a11y (phase 29).** Match sounds (bat crack on a boundary, crowd cheer on a wicket)
+  are made in the browser, start **off**, and the Sound switch on the match page remembers the
+  choice (`krikbuzz:sound`). "Skip to content" is the first Tab stop on every page. Lighthouse
+  (mobile, production build, this laptop): accessibility 100 and best practices 100 on Home and
+  the match page; performance 84–92 on Home and 70–83 on the match page. Most of what's left is
+  React starting the page plus the live demo match re-rendering while Lighthouse measures, and
+  the scores swing a lot with how busy the laptop is. The match page has no `loading.tsx` on
+  purpose: a streamed loading screen would turn an unknown match's 404 into a 200.

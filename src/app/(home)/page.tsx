@@ -43,7 +43,11 @@ export default async function HomePage() {
   return (
     <>
       <AppHeader />
-      <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+      >
         <section aria-labelledby="live-now" className="space-y-4">
           <h1 id="live-now" className="text-2xl font-extrabold tracking-tight">
             Live now

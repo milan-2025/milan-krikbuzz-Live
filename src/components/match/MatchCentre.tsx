@@ -18,6 +18,7 @@ import { EMPTY_CHAT, withMessages, withStand, type ChatState } from "@/client/ch
 import { scoreAnnouncement, withSummaries, type InningsSummaryView } from "@/client/commentary";
 import { LiveScore } from "@/client/live-score";
 import { useIsDesktop } from "@/client/media";
+import { playMoment } from "@/client/sound";
 import {
   makeSnapshot,
   offlineBanner,
@@ -36,6 +37,7 @@ import { Scorecard } from "./Scorecard";
 import { LiveAskBox } from "./LiveAskBox";
 import { PredictPanel, type LeaderboardPush, type ScoredPush } from "./PredictPanel";
 import { useAuth } from "../auth/AuthProvider";
+import { SoundToggle } from "../SoundToggle";
 import { WicketAlertButton } from "../WicketAlertButton";
 
 /** §10 Performance: the Chat tab's code loads only when it is first shown. */
@@ -250,6 +252,7 @@ export function MatchCentre({
         if (fresh && kind && !celebrating.current) {
           celebrating.current = true;
           setCelebration({ kind, seq: ball.seq });
+          playMoment(kind); // only if the fan turned sound on
         }
       },
       onMessage: (message) => {
@@ -382,7 +385,11 @@ export function MatchCentre({
         </div>
       )}
 
-      <main className="mx-auto max-w-3xl px-4 py-4 lg:grid lg:max-w-7xl lg:grid-cols-[18rem_minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto max-w-3xl px-4 py-4 lg:grid lg:max-w-7xl lg:grid-cols-[18rem_minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]"
+      >
         <aside className={`${shown("predict")} lg:order-1`} aria-label="Predict and leaderboard">
           <PredictPanel
             match={match}
@@ -405,12 +412,16 @@ export function MatchCentre({
           ) : (
             <>
               <AtTheCrease scoreboard={scoreboard} />
-              <WicketAlertButton
-                className="card px-4 pt-3 pb-1"
-                matchId={match.id}
-                matchName={`${match.teamA.name} v ${match.teamB.name}`}
-                offline={offline}
-              />
+              <div className="card flex flex-wrap items-start justify-between gap-x-3 px-4 pt-3 pb-1">
+                <WicketAlertButton
+                  matchId={match.id}
+                  matchName={`${match.teamA.name} v ${match.teamB.name}`}
+                  offline={offline}
+                />
+                <div className="pb-2">
+                  <SoundToggle />
+                </div>
+              </div>
               {/* Desktop: the whole Ask panel sits here. Phones: one line that opens the tab. */}
               {isDesktop ? (
                 askPanel
@@ -435,7 +446,7 @@ export function MatchCentre({
                       type="button"
                       aria-pressed={view === option}
                       onClick={() => setView(option)}
-                      className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                      className={`min-h-12 rounded-full px-4 text-sm font-bold ${
                         view === option ? "bg-brand text-brand-ink shadow-card" : "text-ink-muted"
                       }`}
                     >

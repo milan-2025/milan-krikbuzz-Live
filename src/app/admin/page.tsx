@@ -8,7 +8,7 @@ export default function AdminPage() {
   return (
     <>
       <AppHeader />
-      <main className="mx-auto max-w-xl px-4 py-8">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-xl px-4 py-8">
         <h1 className="text-2xl font-extrabold tracking-tight">Admin settings</h1>
         <AdminSettingsPanel />
       </main>

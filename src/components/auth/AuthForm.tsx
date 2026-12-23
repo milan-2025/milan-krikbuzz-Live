@@ -149,7 +149,7 @@ export function AuthForm({
           <button
             type="button"
             onClick={() => switchMode("signin")}
-            className="min-h-10 text-sm font-bold text-brand-text underline"
+            className="min-h-12 text-sm font-bold text-brand-text underline"
           >
             Sign in instead
           </button>
@@ -165,7 +165,7 @@ export function AuthForm({
             type="button"
             onClick={() => setShowPassword((s) => !s)}
             aria-pressed={showPassword}
-            className="min-h-10 rounded-lg px-2 text-sm font-semibold text-brand-text"
+            className="min-h-12 rounded-lg px-2 text-sm font-semibold text-brand-text"
           >
             {showPassword ? "Hide password" : "Show password"}
           </button>
@@ -187,7 +187,7 @@ export function AuthForm({
             <button
               type="button"
               onClick={() => switchMode(formError.switchTo!)}
-              className="mt-1 min-h-10 font-bold text-brand-text underline"
+              className="mt-1 min-h-12 font-bold text-brand-text underline"
             >
               {formError.switchTo === "signin" ? "Sign in instead" : "New here? Join free"}
             </button>
@@ -204,7 +204,7 @@ export function AuthForm({
         <button
           type="button"
           onClick={() => switchMode(mode === "join" ? "signin" : "join")}
-          className="min-h-10 font-bold text-brand-text"
+          className="min-h-12 font-bold text-brand-text"
         >
           {mode === "join" ? "Sign in" : "Join free"}
         </button>

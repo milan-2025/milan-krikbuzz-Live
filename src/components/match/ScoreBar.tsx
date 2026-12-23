@@ -43,7 +43,7 @@ export function ScoreBar({
           <Link
             href="/"
             aria-label="All matches"
-            className="-ml-2 grid size-11 shrink-0 place-items-center rounded-xl text-scorebar-ink hover:bg-white/10"
+            className="-ml-2 grid size-12 shrink-0 place-items-center rounded-xl text-scorebar-ink hover:bg-white/10"
           >
             <svg
               aria-hidden="true"

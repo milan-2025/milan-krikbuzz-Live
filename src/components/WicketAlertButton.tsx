@@ -114,14 +114,14 @@ export function WicketAlertButton({
       <div className="flex flex-wrap items-center gap-2">
         {on ? (
           <>
-            <span className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface-sunken px-4 text-sm font-bold">
+            <span className="inline-flex min-h-12 items-center gap-2 rounded-full bg-surface-sunken px-4 text-sm font-bold">
               <span aria-hidden="true">🔔</span> Wicket alerts on ✅
             </span>
             <button
               type="button"
               onClick={() => void turnOff()}
               disabled={offline}
-              className="btn btn-secondary min-h-11 text-sm disabled:opacity-50"
+              className="btn btn-secondary min-h-12 text-sm disabled:opacity-50"
             >
               Turn off
             </button>
