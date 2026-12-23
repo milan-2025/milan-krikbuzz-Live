@@ -43,7 +43,8 @@ Use **Ubuntu 24.04**. MongoDB 8 can crash on the newer Linux kernel of Ubuntu 26
 
 ## 2. Set up the backups
 
-1. On your own PC, not on a server, run `age-keygen -o krikbuzz-backup.key`. Keep that file in your
+1. On your own PC, not on a server, run `age-keygen "-pq=false" -o krikbuzz-backup.key` (leave
+   out `-pq=false` if your version doesn't know it; Ubuntu 24.04 can't use the new long keys). Keep that file in your
    password manager. **Without it no backup can be opened.** The `age1…` line is the public key.
 2. On server-2:
    ```
