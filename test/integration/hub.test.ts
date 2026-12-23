@@ -336,6 +336,26 @@ describe("Hub chat stands (§11.4 point 5)", () => {
     expect(await next.waitFor(isStand)).toMatchObject({ stand: "A", fans: 2 });
   });
 
+  it("doesn't count a fan's previous visit when they refresh the page", async () => {
+    const instance = await startHub(withStands(10));
+    let page = await instance.connect();
+    expect(await page.waitFor(isStand)).toMatchObject({ fans: 1 });
+    for (let refresh = 0; refresh < 3; refresh++) {
+      page.close();
+      await sleep(400);
+      page = await instance.connect();
+      expect(await page.waitFor(isStand)).toMatchObject({ stand: "A", fans: 1 });
+    }
+
+    // Also when somebody else is watching: the room itself then stays open.
+    const friend = await instance.connect();
+    expect(await friend.waitFor(isStand)).toMatchObject({ fans: 2 });
+    page.close();
+    await sleep(400);
+    page = await instance.connect();
+    expect(await page.waitFor(isStand)).toMatchObject({ fans: 2 });
+  });
+
   it("still sends balls when seating fails", async () => {
     const { connect } = await startHub({
       seat: () => Promise.reject(new Error("redis down")),

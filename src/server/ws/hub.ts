@@ -38,6 +38,8 @@ export const CHAT_BATCH_EVERY_MS = 500;
 /** A batch keeps the newest this many messages of a stand (a stand that busy is unreadable). */
 export const MAX_CHAT_BATCH = 100;
 
+/** How soon after a fan leaves the stand counts are corrected. */
+const REPORT_AFTER_LEAVING_MS = 100;
 const PONG = JSON.stringify({ type: "pong" } satisfies ServerMessage);
 
 export interface Connection {
@@ -111,6 +113,8 @@ export class Hub {
   private sweepTimer: NodeJS.Timeout | undefined;
   private chatTimer: NodeJS.Timeout | undefined;
   private reportTimer: NodeJS.Timeout | undefined;
+  /** Set while a report is due because fans have just left. */
+  private leftTimer: NodeJS.Timeout | undefined;
   /** Stand channels this copy is subscribed to (it has a fan in that stand). */
   private readonly standChannels = new Map<string, Promise<void>>();
   /** Chat messages (JSON) waiting for the next batch, by stand channel. */
@@ -214,6 +218,7 @@ export class Hub {
     clearInterval(this.sweepTimer);
     clearInterval(this.chatTimer);
     clearInterval(this.reportTimer);
+    clearTimeout(this.leftTimer);
     const all = [...this.rooms.values()].flatMap((room) => [...room.connections]);
     const batchSize = Math.max(1, Math.ceil(all.length / CLOSE_BATCHES));
     for (let start = 0; start < all.length; start += batchSize) {
@@ -306,7 +311,10 @@ export class Hub {
       this.leaveStand(room, connection);
       connection.buffer = [];
       this.reserved -= 1;
-      if (!this.stopping) this.leaveIfEmpty(match._id);
+      if (!this.stopping) {
+        this.leaveIfEmpty(match._id);
+        this.reportSoon();
+      }
     });
 
     void this.catchUp(connection);
@@ -545,7 +553,19 @@ export class Hub {
     this.pendingChat.clear();
   }
 
-  /** Every 5s: this copy's fans per stand, so stand totals across copies stay true. */
+  /**
+   * After a fan leaves: a refresh connects again within the second, and must not find its own
+   * previous visit still counted. However many leave at once, it is one report.
+   */
+  private reportSoon(): void {
+    this.leftTimer ??= setTimeout(() => {
+      this.leftTimer = undefined;
+      void this.reportStandCounts();
+    }, REPORT_AFTER_LEAVING_MS);
+    this.leftTimer.unref();
+  }
+
+  /** Every 5s, and when fans leave: this copy's fans per stand, so totals across copies stay true. */
   private async reportStandCounts(): Promise<void> {
     const reports: Array<Promise<void>> = [];
     for (const [matchId, room] of this.rooms) {
