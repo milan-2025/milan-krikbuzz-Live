@@ -1,8 +1,34 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { ASK_MAX_LENGTH, isAsking, type AskExchange } from "@/client/ask";
 import { OFFLINE_ASK } from "@/client/offline-store";
+import {
+  browserSynth,
+  listen,
+  recognitionCtor,
+  saveLang,
+  savedLang,
+  speak,
+  VOICE_LANGS,
+  type VoiceLang,
+} from "@/client/voice";
+
+const noSubscribe = () => () => {};
+/** §13.11 Extra 3: feature-detect speech recognition; the server never shows the mic. */
+const useVoiceSupported = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => recognitionCtor() !== null,
+    () => false,
+  );
 
 /**
  * The Ask AI tab / desktop panel (§10 Screens: Ask AI): example chips, a question box and the
@@ -35,21 +61,97 @@ export function AskPanel({
   const asking = isAsking(exchanges);
   const blocked = asking || offline;
 
+  // Voice (§13.11 Extra 3).
+  const voiceSupported = useVoiceSupported();
+  const [lang, setLang] = useState<VoiceLang>("en-IN");
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState("");
+  const [fromVoice, setFromVoice] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const stopListening = useRef<(() => void) | null>(null);
+  /** The spoken question whose answer should be read aloud when it comes. */
+  const readAnswerOf = useRef<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void Promise.resolve().then(() => {
+      if (current) setLang(savedLang());
+    });
+    return () => {
+      current = false;
+      stopListening.current?.();
+      browserSynth()?.cancel();
+    };
+  }, []);
+
+  // A spoken question's answer (or what went wrong) is read aloud once it arrives.
+  useEffect(() => {
+    const question = readAnswerOf.current;
+    if (question === null) return;
+    const exchange = exchanges.findLast((e) => e.question === question);
+    if (!exchange || exchange.status === "pending") return;
+    readAnswerOf.current = null;
+    const synth = browserSynth();
+    if (!synth) return;
+    speak(exchange.status === "answered" ? exchange.answer : exchange.message, {
+      synth,
+      makeUtterance: (words) => new SpeechSynthesisUtterance(words),
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
+  }, [exchanges]);
+
+  function startListening() {
+    const Ctor = recognitionCtor();
+    if (!Ctor || blocked) return;
+    browserSynth()?.cancel();
+    setListening(true);
+    setVoiceNote(lang === "hi-IN" ? "सुन रहा हूँ… अब बोलिए" : "Listening… ask your question");
+    stopListening.current = listen(Ctor, lang, {
+      onWords: (words) => setText(words.slice(0, ASK_MAX_LENGTH)),
+      onDone: (words) => {
+        stopListening.current = null;
+        setListening(false);
+        setText(words.slice(0, ASK_MAX_LENGTH));
+        setFromVoice(true);
+        setVoiceNote(
+          lang === "hi-IN"
+            ? "सुन लिया ✅ शब्द देख लें, फिर Ask दबाएँ।"
+            : "Heard you ✅ Check the words, then tap Ask.",
+        );
+        inputRef.current?.focus({ preventScroll: true });
+      },
+      onError: (message) => {
+        stopListening.current = null;
+        setListening(false);
+        setVoiceNote(message ?? "");
+      },
+    });
+  }
+
+  function chooseLang(next: VoiceLang) {
+    setLang(next);
+    saveLang(next);
+  }
+
   useEffect(() => {
     if (focusRequest === 0) return;
     panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     inputRef.current?.focus({ preventScroll: true });
   }, [focusRequest]);
 
-  function ask(question: string) {
+  function ask(question: string, spoken = false) {
     if (blocked || !question.trim()) return;
+    readAnswerOf.current = spoken ? question : null;
     onAsk(question);
     if (question === text) setText("");
+    setFromVoice(false);
+    setVoiceNote("");
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    ask(text);
+    ask(text, fromVoice);
   }
 
   return (
@@ -90,15 +192,32 @@ export function AskPanel({
         </div>
 
         <form onSubmit={onSubmit} className="flex items-end gap-2">
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={() => (listening ? stopListening.current?.() : startListening())}
+              disabled={!listening && blocked}
+              aria-pressed={listening}
+              aria-label={listening ? "Stop listening" : "Ask by voice"}
+              className={`grid size-12 shrink-0 place-items-center rounded-full text-xl shadow-card transition-transform active:scale-95 disabled:opacity-50 ${
+                listening ? "animate-pulse bg-wicket text-white" : "bg-brand text-brand-ink"
+              }`}
+            >
+              <span aria-hidden="true">{listening ? "■" : "🎙️"}</span>
+            </button>
+          )}
           <label className="min-w-0 grow">
             <span className="sr-only">Your question</span>
             <input
               ref={inputRef}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (!e.target.value) setFromVoice(false);
+              }}
               maxLength={ASK_MAX_LENGTH}
               disabled={offline}
-              placeholder="Your question"
+              placeholder={listening ? "Listening…" : "Your question"}
               autoComplete="off"
               enterKeyHint="send"
               className="min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:border-focus disabled:cursor-not-allowed disabled:opacity-60"
@@ -112,6 +231,46 @@ export function AskPanel({
             {signedIn === false ? "Join & ask" : "Ask"}
           </button>
         </form>
+        {voiceSupported && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Voice language"
+              className="inline-flex rounded-full border border-line bg-surface p-0.5"
+            >
+              {VOICE_LANGS.map((option) => (
+                <button
+                  key={option.lang}
+                  type="button"
+                  lang={option.lang}
+                  aria-pressed={lang === option.lang}
+                  disabled={listening}
+                  onClick={() => chooseLang(option.lang)}
+                  className={`min-h-9 rounded-full px-3 text-xs font-bold ${
+                    lang === option.lang ? "bg-brand text-brand-ink" : "text-ink-muted"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {speaking && (
+              <button
+                type="button"
+                onClick={() => {
+                  browserSynth()?.cancel();
+                  setSpeaking(false);
+                }}
+                className="btn btn-secondary min-h-9 px-3 text-xs"
+              >
+                <span aria-hidden="true">🔇</span> Stop reading
+              </button>
+            )}
+            <p role="status" className="min-h-5 text-sm font-semibold">
+              {voiceNote}
+            </p>
+          </div>
+        )}
         <p className="mt-2 text-xs text-ink-muted">
           {offline
             ? OFFLINE_ASK
