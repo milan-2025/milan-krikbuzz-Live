@@ -94,7 +94,7 @@ On Ubuntu LTS, as root:
    <https://docs.docker.com/engine/install/ubuntu/>.
 2. **Firewall** (`ufw` and at the provider): 80 and 443 from everywhere, 22 as strictly as you can. The
    GitHub deploy needs 22 as well; its addresses change, so keys-only plus `fail2ban` is the fallback.
-3. **DNS.** Point the domain's A record at this server.
+3. **DNS.** Point the A records of the domain and of its `www` address at this server.
 4. **Files.** From your computer, copy these to `/opt/krikbuzz/`:
    - `deploy/stage-a/docker-compose.yml` and `Caddyfile`
    - `scripts/*.sh` and `scripts/load-fans.mjs`, into `/opt/krikbuzz/scripts/`

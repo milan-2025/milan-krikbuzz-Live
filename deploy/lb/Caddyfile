@@ -21,6 +21,11 @@
 	}
 }
 
+# One address for everybody: www goes to the plain domain.
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 	header {
