@@ -8,11 +8,13 @@ import { getDb, onlyDuplicateKeys } from "@/server/lib/mongo";
 import { getRedis } from "@/server/lib/redis";
 import { ballsCollection } from "@/server/services/balls";
 import { getMatch } from "@/server/services/matches";
+import { predictionsCollection } from "@/server/services/predictions";
 
 /**
  * Data retention (architecture.md §11.3): the demo match runs all day, so once a day its older
  * cycles move from `balls` / `commentary` to `ballsArchive` / `commentaryArchive`. A TTL index
- * deletes archived rows after 30 days (lib/indexes.ts). `seq` never changes.
+ * deletes archived rows after 30 days (lib/indexes.ts). `seq` never changes. `predictions` go
+ * the same way (decision 11 in docs/PHASES.md): points live in `scores`, so nothing is lost.
  */
 
 /** The current cycle and the 2 before it stay. */
@@ -32,6 +34,7 @@ const LOCK_TTL_MS = RUN_TIMEOUT_MS + 60_000;
 export interface ArchiveResult {
   balls: number;
   commentary: number;
+  predictions: number;
   /** False when it was stopped part-way: the next run carries on. */
   complete: boolean;
 }
@@ -44,7 +47,7 @@ export async function archiveOldCycles(
   matchId: string,
   signal?: AbortSignal,
 ): Promise<ArchiveResult> {
-  const nothing: ArchiveResult = { balls: 0, commentary: 0, complete: true };
+  const nothing: ArchiveResult = { balls: 0, commentary: 0, predictions: 0, complete: true };
   const match = await getMatch(matchId);
   if (!match) return nothing;
   const oldestKept = match.cycle - PREVIOUS_CYCLES_KEPT;
@@ -68,6 +71,13 @@ export async function archiveOldCycles(
     "ballSeq",
     signal,
   );
+  const predictions = await moveBatches(
+    predictionsCollection(),
+    db.collection("predictionsArchive"),
+    { matchId, cycle: { $lt: oldestKept } },
+    "cycle",
+    signal,
+  );
   const balls = await moveBatches(
     ballsCollection(),
     db.collection("ballsArchive"),
@@ -75,14 +85,14 @@ export async function archiveOldCycles(
     "seq",
     signal,
   );
-  return { balls, commentary, complete: !signal?.aborted };
+  return { balls, commentary, predictions, complete: !signal?.aborted };
 }
 
 async function moveBatches<T extends Document>(
   from: Collection<T>,
   archive: Collection<Document>,
   filter: Filter<T>,
-  orderBy: "seq" | "ballSeq",
+  orderBy: "seq" | "ballSeq" | "cycle",
   signal?: AbortSignal,
 ): Promise<number> {
   let moved = 0;
@@ -134,6 +144,7 @@ export async function runRetentionIfDue(
             finishedAt: new Date().toISOString(),
             balls: result.balls,
             commentary: result.commentary,
+            predictions: result.predictions,
             ms,
           };
         }

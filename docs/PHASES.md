@@ -100,6 +100,10 @@ layout and screen content only where `architecture.md` says nothing.
     the §7 `status` message (no field renamed). `/simulate next` still bowls at once (QA) and ends
     the break. Both settings at 0 restore §9.1 exactly; the test servers run with 0.
 
+11. **Old predictions are archived too** (the user's decision; §11.3 doesn't mention them). They
+    move to `predictionsArchive` with the balls of the same cycle and are deleted after 30 days.
+    Points and the leaderboard live in `scores`, so fans lose nothing.
+
 ## Local environment notes
 
 - MongoDB 8.3 is installed as a Windows service on :27017 (standalone). The dev compose MongoDB

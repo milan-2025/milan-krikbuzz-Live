@@ -14,11 +14,12 @@ async function main(): Promise<void> {
   await ensureIndexes();
   const match = await getMatch(DEMO_MATCH_ID);
   if (!match) throw new Error("There is no demo match yet: start the app once first.");
-  const { balls, commentary } = await archiveOldCycles(DEMO_MATCH_ID);
+  const { balls, commentary, predictions } = await archiveOldCycles(DEMO_MATCH_ID);
   const left = await getDb().collection("balls").countDocuments({ matchId: DEMO_MATCH_ID });
   console.log(
     `Cycle ${match.cycle} is playing; it and the ${PREVIOUS_CYCLES_KEPT} before it stay.\n` +
-      `Moved ${balls} balls and ${commentary} commentary lines to the archive (kept 30 days).\n` +
+      `Moved ${balls} balls, ${commentary} commentary lines and ${predictions} predictions to the ` +
+      `archive (kept 30 days).\n` +
       `${left} balls left in the live collection.`,
   );
 }

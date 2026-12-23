@@ -96,6 +96,7 @@ export interface RetentionRun {
   finishedAt: string;
   balls: number;
   commentary: number;
+  predictions: number;
   ms: number;
 }
 

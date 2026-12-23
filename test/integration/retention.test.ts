@@ -8,6 +8,7 @@ import { getDb } from "@/server/lib/mongo";
 import { getRedis } from "@/server/lib/redis";
 import { ballsCollection, getBallJsonsSince, type BallDoc } from "@/server/services/balls";
 import { matchesCollection } from "@/server/services/matches";
+import { predictionsCollection } from "@/server/services/predictions";
 import {
   connectIntegrationServices,
   createMatch,
@@ -18,7 +19,7 @@ import {
 
 connectIntegrationServices();
 
-/** A match with `perCycle` balls (and a commentary line each) in cycles 1…cycles. */
+/** A match with `perCycle` balls (a commentary line each, and one prediction per cycle) in cycles 1…cycles. */
 async function playedMatch(cycles: number, perCycle = 6): Promise<string> {
   const matchId = await createMatch(HOME, AWAY);
   const [template] = playScript("1", { cycle: 1, batting: HOME, bowling: AWAY });
@@ -43,6 +44,19 @@ async function playedMatch(cycles: number, perCycle = 6): Promise<string> {
       createdAt: new Date(),
     })),
   );
+  await predictionsCollection().insertMany(
+    Array.from({ length: cycles }, (_, i) => ({
+      matchId,
+      cycle: i + 1,
+      innings: 1 as const,
+      over: 0,
+      userId: "fan",
+      bucket: "0-5" as const,
+      status: "scored" as const,
+      points: 10,
+      createdAt: new Date(),
+    })),
+  );
   await matchesCollection().updateOne(
     { _id: matchId },
     { $set: { cycle: cycles, lastSeq: balls.length } },
@@ -63,17 +77,30 @@ describe("archiveOldCycles", () => {
     const original = await ballsCollection().findOne({ matchId, seq: 12 });
     const other = await playedMatch(5);
 
-    expect(await archiveOldCycles(matchId)).toEqual({ balls: 12, commentary: 12, complete: true });
+    expect(await archiveOldCycles(matchId)).toEqual({
+      balls: 12,
+      commentary: 12,
+      predictions: 2,
+      complete: true,
+    });
     expect(await counts(matchId)).toEqual([18, 12, 18, 12]);
     expect(await ballsCollection().distinct("cycle", { matchId })).toEqual([3, 4, 5]);
     const kept = await commentaryCollection().find({ matchId }).sort({ ballSeq: 1 }).toArray();
     expect(kept[0]!.ballSeq).toBe(13);
 
+    expect(await predictionsCollection().distinct("cycle", { matchId })).toEqual([3, 4, 5]);
+    expect(await count("predictionsArchive", matchId)).toBe(2);
+
     const archived = await getDb().collection("ballsArchive").findOne({ matchId, seq: 12 });
     expect(archived).toEqual({ ...original, archivedAt: expect.any(Date) });
     // Another match is not touched, and a second run has nothing to do.
     expect(await counts(other)).toEqual([30, 0, 30, 0]);
-    expect(await archiveOldCycles(matchId)).toEqual({ balls: 0, commentary: 0, complete: true });
+    expect(await archiveOldCycles(matchId)).toEqual({
+      balls: 0,
+      commentary: 0,
+      predictions: 0,
+      complete: true,
+    });
   });
 
   it("does nothing while there are only 3 cycles", async () => {
@@ -106,12 +133,12 @@ describe("archiveOldCycles", () => {
   it("moves a backlog bigger than one batch, and stops when told to", async () => {
     const matchId = await playedMatch(4, BATCH_SIZE + 20);
     const stopped = await archiveOldCycles(matchId, AbortSignal.abort());
-    expect(stopped).toEqual({ balls: 0, commentary: 0, complete: false });
+    expect(stopped).toEqual({ balls: 0, commentary: 0, predictions: 0, complete: false });
     expect((await archiveOldCycles(matchId)).balls).toBe(BATCH_SIZE + 20);
   });
 
   it("archived rows are deleted after 30 days", async () => {
-    for (const name of ["ballsArchive", "commentaryArchive"]) {
+    for (const name of ["ballsArchive", "commentaryArchive", "predictionsArchive"]) {
       const indexes = await getDb().collection(name).indexes();
       expect(indexes.find((i) => i.name === "ttl_30_days")).toMatchObject({
         key: { archivedAt: 1 },
@@ -126,7 +153,9 @@ describe("runRetentionIfDue", () => {
   it("runs once a day, on one copy only", async () => {
     const matchId = await playedMatch(4);
     const runs = await Promise.all([1, 2, 3].map(() => runRetentionIfDue(matchId)));
-    expect(runs.filter((r) => r !== null)).toEqual([{ balls: 6, commentary: 6, complete: true }]);
+    expect(runs.filter((r) => r !== null)).toEqual([
+      { balls: 6, commentary: 6, predictions: 1, complete: true },
+    ]);
     expect(await runRetentionIfDue(matchId)).toBeNull();
     const ttl = await getRedis().ttl(keys.retentionDone(matchId));
     expect(ttl).toBeGreaterThan(86_000);
