@@ -37,7 +37,10 @@ www.{$DOMAIN} {
 	}
 
 	@internal path /internal /internal/*
-	respond @internal 404
+	# Inside `handle`: Caddy runs those before a plain `respond`, which would never get its turn.
+	handle @internal {
+		respond 404
+	}
 
 	# Scripts and styles of this version and earlier ones, put here by deploy.sh. During a rolling
 	# deploy a page from a new copy can then load them whichever copy Caddy would have picked.
