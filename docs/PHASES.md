@@ -38,7 +38,7 @@ correctness-critical algorithm).
 | 27 ✅ | **Wicket push** [§13.11]: VAPID, `/push/subscribe`, batched push job, per-subscriber throttle, iOS tip | M | `pnpm preview` → 🔔 on the match page, allow, force a wicket |
 | 28 ✅ | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | Chrome/Edge: Ask AI → 🎙️, speak, check the words, tap Ask; the answer is read aloud |
 | 29 ✅ | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
-| 30 | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
+| 30 ✅ | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
 | 31 | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
 | 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `tune-sysctl.sh`, Mongo config + backup, WireGuard, `deploy.yml`, Stage B configs | H | dry-run deploy against a local compose |
@@ -129,3 +129,11 @@ layout and screen content only where `architecture.md` says nothing.
   React starting the page plus the live demo match re-rendering while Lighthouse measures, and
   the scores swing a lot with how busy the laptop is. The match page has no `loading.tsx` on
   purpose: a streamed loading screen would turn an unknown match's 404 into a 200.
+- **E2E (phase 30).** `pnpm test:e2e` drives a phone-sized Chromium through watch, offline and
+  back, sign up, predict, chat and ask. First time on a computer:
+  `pnpm exec playwright install chromium-headless-shell`. It starts its own server on :3997 with
+  an empty database (`krikbuzz_e2e`, Redis DB 4), so it can run next to `pnpm dev`. That is a
+  development server because the mock AI is refused in production; no test uses the real AI or
+  sends a real push. To watch it: `pnpm test:e2e --ui`. A failed test leaves a screenshot and a
+  trace in `test-results/`. `E2E_BASE_URL=https://…` runs it against a server that is already up
+  (this creates real accounts and chat messages there, and asks its real AI).

@@ -25,12 +25,15 @@ export function AuthForm({
   initialMode = "join",
   reason,
   onSignedIn,
+  onModeChange,
   autoFocus = true,
 }: {
   initialMode?: AuthMode;
   /** Why we're asking, e.g. "Join free to guess the runs in each over." */
   reason?: string;
   onSignedIn: (session: Session) => void;
+  /** The fan switched between joining and signing in. */
+  onModeChange?: (mode: AuthMode) => void;
   autoFocus?: boolean;
 }) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -50,6 +53,7 @@ export function AuthForm({
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
+    onModeChange?.(next);
     setErrors({});
     setFormError(null);
     setEmailSwitch(false);

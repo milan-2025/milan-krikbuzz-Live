@@ -1,5 +1,7 @@
 .next
 .next-*
+test-results/
+playwright-report/
 dist
 pnpm-lock.yaml
 docs/

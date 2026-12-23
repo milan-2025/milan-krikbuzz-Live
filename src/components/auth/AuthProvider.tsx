@@ -103,6 +103,7 @@ function AuthSheet({
   onSignedIn: (session: Session) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<AuthMode>(request.mode ?? "join");
 
   useEffect(() => {
     const dialog = ref.current;
@@ -113,7 +114,7 @@ function AuthSheet({
   return (
     <dialog
       ref={ref}
-      aria-label={request.mode === "signin" ? "Sign in" : "Join free"}
+      aria-label={mode === "signin" ? "Sign in" : "Join free"}
       onClose={onClose}
       onClick={(event) => {
         // A tap on the dimmed backdrop (the dialog itself, not its content) closes it.
@@ -132,7 +133,12 @@ function AuthSheet({
             Not now
           </button>
         </div>
-        <AuthForm initialMode={request.mode} reason={request.reason} onSignedIn={onSignedIn} />
+        <AuthForm
+          initialMode={request.mode}
+          reason={request.reason}
+          onSignedIn={onSignedIn}
+          onModeChange={setMode}
+        />
       </div>
     </dialog>
   );
