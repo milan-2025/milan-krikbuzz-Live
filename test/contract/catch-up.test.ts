@@ -55,7 +55,9 @@ describe("GET /ws?since= — reconnect + catch-up (§7)", () => {
     const since = latest - 7;
     const socket = await connect(baseUrl(), { matchId: "demo", since });
     await socket.waitFor(ballWithSeq(latest));
-    expect(socket.messages[0]?.type).toBe("status");
+    // The match's status before any ball. Chat's `stand` is prepared beside it and may come first.
+    const feed = socket.messages.filter((m) => m.type === "status" || m.type === "ball");
+    expect(feed[0]?.type).toBe("status");
 
     const next = await bowl();
     await socket.waitFor(ballWithSeq(next));
