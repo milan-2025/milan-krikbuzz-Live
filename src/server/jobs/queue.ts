@@ -155,6 +155,13 @@ export function jobQueue(options: JobQueueOptions): JobQueue {
   return queue;
 }
 
+/** Every queue's numbers, for `/internal/metrics`. */
+export function jobStats(): Record<string, JobStats> {
+  return Object.fromEntries(
+    [...(globalForJobs.__krikbuzzJobs ?? [])].map(([name, queue]) => [name, queue.stats]),
+  );
+}
+
 export function limiter(name: string, limit: number): Limiter {
   const limiters = (globalForJobs.__krikbuzzLimiters ??= new Map());
   let found = limiters.get(name);

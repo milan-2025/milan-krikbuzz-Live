@@ -1,6 +1,9 @@
 import { CHAT_KEPT_SECONDS } from "@/server/services/chat";
 import { getDb } from "./mongo";
 
+/** §11.3 "Data retention": archived balls and commentary are kept 30 days, then deleted. */
+export const ARCHIVE_KEPT_SECONDS = 30 * 24 * 60 * 60;
+
 /** Idempotent; runs at every boot (architecture.md §11.5 "Database changes in deploys"). */
 export async function ensureIndexes(): Promise<void> {
   const db = getDb();
@@ -47,5 +50,13 @@ export async function ensureIndexes(): Promise<void> {
     db
       .collection("chatMessages")
       .createIndex({ createdAt: 1 }, { expireAfterSeconds: CHAT_KEPT_SECONDS, name: "ttl_7_days" }),
+    ...["ballsArchive", "commentaryArchive"].map((name) =>
+      db
+        .collection(name)
+        .createIndex(
+          { archivedAt: 1 },
+          { expireAfterSeconds: ARCHIVE_KEPT_SECONDS, name: "ttl_30_days" },
+        ),
+    ),
   ]);
 }

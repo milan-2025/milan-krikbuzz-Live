@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { jsonSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/json-schema";
 import { getConfig, type Config } from "@/server/lib/config";
 import { logger } from "@/server/lib/logger";
+import { recordAiCall, recordAiTokens } from "@/server/lib/metrics";
 
 /**
  * The AI provider adapter (§8 M6): `complete({ system, user, json?, maxTokens, timeoutMs })`.
@@ -58,7 +59,11 @@ export class AiUnavailableError extends Error {
 
 /** The model declined (e.g. a safety refusal) or returned nothing usable. */
 export class AiNoAnswerError extends Error {
-  constructor(reason: string) {
+  constructor(
+    reason: string,
+    /** What it cost anyway: a refused or cut-off answer is still billed. */
+    readonly usage?: { model: string; inputTokens: number; outputTokens: number },
+  ) {
     super(`The AI gave no usable answer: ${reason}`);
     this.name = "AiNoAnswerError";
   }
@@ -113,18 +118,18 @@ export function anthropicProvider(config: Config): AiProvider {
         },
         { timeout: request.timeoutMs, maxRetries: 0, signal: request.signal },
       );
-      if (response.stop_reason === "refusal") throw new AiNoAnswerError("refused");
-      if (response.stop_reason === "max_tokens") throw new AiNoAnswerError("cut off");
-      const text = response.content
-        .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("")
-        .trim();
-      return {
-        text,
+      const usage = {
         model: response.model,
         inputTokens: response.usage.input_tokens,
         outputTokens: response.usage.output_tokens,
       };
+      if (response.stop_reason === "refusal") throw new AiNoAnswerError("refused", usage);
+      if (response.stop_reason === "max_tokens") throw new AiNoAnswerError("cut off", usage);
+      const text = response.content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("")
+        .trim();
+      return { text, ...usage };
     },
   };
 }
@@ -168,13 +173,13 @@ function chatCompletionsProvider(
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       };
       const choice = data.choices?.[0];
-      if (choice?.finish_reason === "length") throw new AiNoAnswerError("cut off");
-      return {
-        text: (choice?.message?.content ?? "").trim(),
+      const usage = {
         model: data.model ?? request.model,
         inputTokens: data.usage?.prompt_tokens ?? 0,
         outputTokens: data.usage?.completion_tokens ?? 0,
       };
+      if (choice?.finish_reason === "length") throw new AiNoAnswerError("cut off", usage);
+      return { text: (choice?.message?.content ?? "").trim(), ...usage };
     },
   };
 }
@@ -209,16 +214,19 @@ function geminiProvider(config: Config): AiProvider {
         usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
       };
       const candidate = data.candidates?.[0];
-      if (candidate?.finishReason === "SAFETY") throw new AiNoAnswerError("refused");
-      if (candidate?.finishReason === "MAX_TOKENS") throw new AiNoAnswerError("cut off");
+      const usage = {
+        model: request.model,
+        inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+      };
+      if (candidate?.finishReason === "SAFETY") throw new AiNoAnswerError("refused", usage);
+      if (candidate?.finishReason === "MAX_TOKENS") throw new AiNoAnswerError("cut off", usage);
       return {
         text: (candidate?.content?.parts ?? [])
           .map((p) => p.text ?? "")
           .join("")
           .trim(),
-        model: request.model,
-        inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+        ...usage,
       };
     },
   };
@@ -320,6 +328,21 @@ export async function complete(request: CompleteRequest): Promise<CompleteResult
   const stop = () => controller.abort();
   request.signal?.addEventListener("abort", stop, { once: true });
   const started = Date.now();
+  let ok = false;
+  const logTokens = (used: { model: string; inputTokens: number; outputTokens: number }) => {
+    recordAiTokens(request.feature, used.inputTokens, used.outputTokens);
+    logger.info(
+      {
+        feature: request.feature,
+        provider: provider.name,
+        model: used.model,
+        inputTokens: used.inputTokens,
+        outputTokens: used.outputTokens,
+        ms: Date.now() - started,
+      },
+      "ai tokens",
+    );
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
@@ -331,20 +354,15 @@ export async function complete(request: CompleteRequest): Promise<CompleteResult
         }, request.timeoutMs);
       }),
     ]);
-    logger.info(
-      {
-        feature: request.feature,
-        provider: provider.name,
-        model: result.model,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
-        ms: Date.now() - started,
-      },
-      "ai tokens",
-    );
+    logTokens(result);
     if (!result.text) throw new AiNoAnswerError("empty");
+    ok = true;
     return result;
+  } catch (error) {
+    if (error instanceof AiNoAnswerError && error.usage) logTokens(error.usage);
+    throw error;
   } finally {
+    recordAiCall(request.feature, Date.now() - started, ok);
     clearTimeout(timer);
     request.signal?.removeEventListener("abort", stop);
   }

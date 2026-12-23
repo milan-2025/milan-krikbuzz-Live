@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { ERROR_STATUS, type ErrorCode } from "@/server/lib/errors";
 import { keys } from "@/server/lib/keys";
 import { logger } from "@/server/lib/logger";
+import { metrics } from "@/server/lib/metrics";
 import { seqOf } from "@/server/services/ball-cache";
 import type { MatchDoc } from "@/server/services/matches";
 import { STAND_REPORT_EVERY_MS, type StandSeat } from "@/server/services/stands";
@@ -465,7 +466,8 @@ export class Hub {
     if (!isRecord(parsed) || typeof parsed.type !== "string") return;
     const seq = parsed.type === "ball" && typeof parsed.seq === "number" ? parsed.seq : null;
 
-    this.send(room, room.connections, message, seq);
+    const createdAt = seq === null ? Number.NaN : Date.parse(String(parsed.createdAt));
+    this.send(room, room.connections, message, seq, createdAt);
   }
 
   /** Sends one serialized message to some of a room's sockets, after the room's earlier ones. */
@@ -474,10 +476,15 @@ export class Hub {
     targets: Iterable<Connection>,
     message: string,
     seq: number | null,
+    /** When a ball was created (epoch ms), to measure how long it took to reach fans. */
+    createdAt = Number.NaN,
   ): void {
+    let reached = false;
+    let startedAt = 0;
     room.sending = room.sending
-      .then(() =>
-        fanout(targets, message, {
+      .then(() => {
+        startedAt = this.now();
+        return fanout(targets, message, {
           socketOf: (connection) => connection.socket,
           accept: (connection) => {
             if (connection.phase === "catching_up") {
@@ -491,11 +498,19 @@ export class Hub {
               ? undefined
               : (connection) => {
                   connection.lastSentSeq = seq;
+                  reached = true;
                 },
-          dropped: (connection) =>
-            logger.info({ matchId: connection.matchId }, "dropped a slow websocket"),
-        }),
-      )
+          dropped: (connection) => {
+            metrics().slowSocketsDropped += 1;
+            logger.info({ matchId: connection.matchId }, "dropped a slow websocket");
+          },
+        });
+      })
+      .then(() => {
+        if (!reached || Number.isNaN(createdAt)) return;
+        metrics().fanout.add(this.now() - startedAt);
+        metrics().ballDelivery.add(this.now() - createdAt);
+      })
       .catch((error: unknown) => logger.error({ err: error }, "fan-out failed"));
   }
 

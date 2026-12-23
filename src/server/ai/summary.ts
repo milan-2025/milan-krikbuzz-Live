@@ -5,6 +5,7 @@ import { computeScoreboard, type InningsCard } from "@/shared/scoreboard";
 import type { Delivery, Innings } from "@/shared/types";
 import { jobQueue } from "@/server/jobs/queue";
 import { logger } from "@/server/lib/logger";
+import { recordAiOutcome } from "@/server/lib/metrics";
 import { getDb } from "@/server/lib/mongo";
 import { withTimeout } from "@/server/lib/timeout";
 import { ballsCollection, toDelivery } from "@/server/services/balls";
@@ -294,7 +295,10 @@ export async function composeSummary(
     try {
       const candidate = await askAi(facts, signal, problems);
       problems = summaryProblems(candidate, facts);
-      if (problems.length === 0) return { ...candidate, source: "ai" };
+      if (problems.length === 0) {
+        recordAiOutcome("summary", "ai");
+        return { ...candidate, source: "ai" };
+      }
       logger.info(
         { innings: facts.innings, attempt, problems },
         "innings summary failed the guard",
@@ -308,6 +312,7 @@ export async function composeSummary(
     }
     if (signal?.aborted) break;
   }
+  recordAiOutcome("summary", "fallback");
   return { ...templateSummary(facts), source: "template" };
 }
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BUSY_ANSWER, REFUSAL, REFUSAL_HINDI, SLOW_ANSWER, UNAVAILABLE_ANSWER } from "@/shared/ask";
 import { limiter } from "@/server/jobs/queue";
 import { logger } from "@/server/lib/logger";
+import { recordAiOutcome } from "@/server/lib/metrics";
 import {
   askToolCatalogue,
   AskToolError,
@@ -174,6 +175,9 @@ export async function answerQuestion(
   let found: AskToolResult | null = null;
 
   const done = (outcome: AskOutcome, extra: object = {}): AskOutcome => {
+    // "I can't answer that" is the AI doing its job; a template or "try again" is not.
+    const byAi = outcome.source === "ai" || outcome.source === "refusal";
+    recordAiOutcome("ask", byAi ? "ai" : "fallback");
     logger.info(
       {
         matchId,

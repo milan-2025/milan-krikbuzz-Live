@@ -57,6 +57,10 @@ export const keys = {
   leaderboardClose: (matchId: string) => `lb:close:${matchId}`,
   /** Pub/sub channel for one stand's chat (§11.4 point 5): `chat:<matchId>:<stand>`. */
   chatChannel: (matchId: string, stand: string) => `${channelPrefix()}chat:${matchId}:${stand}`,
+  /** Set for 24 h once the old cycles of a match were archived (§11.3 "Data retention"). */
+  retentionDone: (matchId: string) => `job:retention:done:${matchId}`,
+  /** Held by the one copy that is archiving. */
+  retentionLock: (matchId: string) => `lock:retention:${matchId}`,
   /** The start of every chat channel name, to tell them apart from `match:<id>`. */
   chatChannelPrefix: () => `${channelPrefix()}chat:`,
   /** The latest approved messages of one stand, newest first, sent to fans as they connect. */

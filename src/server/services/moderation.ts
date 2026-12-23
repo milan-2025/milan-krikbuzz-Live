@@ -11,6 +11,7 @@ import { z } from "zod";
 import { complete, type JsonObjectSchema } from "@/server/ai/provider";
 import { limiter } from "@/server/jobs/queue";
 import { logger } from "@/server/lib/logger";
+import { recordAiOutcome } from "@/server/lib/metrics";
 
 /** "ai": the LLM check (step 2) blocked a message the local check let through. */
 export type ModerationReason = "abuse" | "link" | "phone" | "repeated" | "ai";
@@ -304,5 +305,7 @@ export async function checkWithAi(text: string): Promise<ModerationResult | null
 export async function moderateChat(text: string): Promise<ModerationResult> {
   const local = checkLocally(text);
   if (!local.allowed) return local;
-  return (await checkWithAi(text)) ?? local;
+  const verdict = await checkWithAi(text);
+  recordAiOutcome("moderation", verdict ? "ai" : "fallback");
+  return verdict ?? local;
 }

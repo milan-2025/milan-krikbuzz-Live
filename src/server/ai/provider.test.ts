@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { metrics } from "@/server/lib/metrics";
 import {
   AiNoAnswerError,
   AiUnavailableError,
@@ -70,6 +71,21 @@ describe("complete", () => {
       provider(async (r) => ({ text: "", model: r.model, inputTokens: 0, outputTokens: 0 })),
     );
     await expect(complete(request)).rejects.toBeInstanceOf(AiNoAnswerError);
+  });
+
+  it("counts the tokens of a refused answer: it is billed all the same", async () => {
+    setProvider(
+      provider(async (r) => {
+        throw new AiNoAnswerError("refused", { model: r.model, inputTokens: 30, outputTokens: 2 });
+      }),
+    );
+    await expect(complete({ ...request, feature: "refused-test" })).rejects.toThrow(/refused/);
+    expect(metrics().ai.get("refused-test")).toMatchObject({
+      calls: 1,
+      errors: 1,
+      inputTokens: 30,
+      outputTokens: 2,
+    });
   });
 
   it("the env's provider in unit tests is the mock, never a real AI", async () => {

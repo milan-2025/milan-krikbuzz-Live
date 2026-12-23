@@ -39,7 +39,7 @@ correctness-critical algorithm).
 | 28 ✅ | **Voice Ask** [§13.11]: mic button, `SpeechRecognition` (en-IN / hi-IN), show heard text, `speechSynthesis` | M | Chrome/Edge: Ask AI → 🎙️, speak, check the words, tap Ask; the answer is read aloud |
 | 29 ✅ | **Polish + a11y** [§13.12]: every loading/empty/error state, focus rings, keyboard nav, reduced motion, sound toggle, Lighthouse | M | Lighthouse report |
 | 30 ✅ | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
-| 31 | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
+| 31 ✅ | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
 | 32 | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `tune-sysctl.sh`, Mongo config + backup, WireGuard, `deploy.yml`, Stage B configs | H | dry-run deploy against a local compose |
 | 34 | **README + load-test scripts** [§13.13/14]: setup, env, deploy, disaster recovery, QA notes, k6 scripts, local load smoke | M | run k6 locally at small scale |
@@ -137,3 +137,12 @@ layout and screen content only where `architecture.md` says nothing.
   sends a real push. To watch it: `pnpm test:e2e --ui`. A failed test leaves a screenshot and a
   trace in `test-results/`. `E2E_BASE_URL=https://…` runs it against a server that is already up
   (this creates real accounts and chat messages there, and asks its real AI).
+- **Archive + metrics (phase 31).** Once a day one copy moves the demo match's balls and commentary
+  older than the previous 2 cycles to `ballsArchive` / `commentaryArchive` (deleted after 30 days).
+  `pnpm archive` does it now. `GET /internal/metrics` shows this copy's sockets, ball delivery
+  time, event-loop lag, memory, AI use (calls, errors, tokens, how often a template stood in) and
+  the last archive run. Counts start at zero when the copy starts; times cover the last 5 minutes
+  (event-loop lag: the last minute; on Windows an idle copy reads about 11 ms, because Windows
+  timers tick in 16 ms steps). It answers only requests made straight to the app from a
+  private address: anything with `X-Forwarded-For` (all traffic through Caddy) gets a 404, so
+  **phase 33's Caddyfile must keep sending that header** (Caddy does by default).

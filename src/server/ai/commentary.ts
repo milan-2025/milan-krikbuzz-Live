@@ -5,6 +5,7 @@ import type { Scoreboard } from "@/shared/scoreboard";
 import type { BallMessage } from "@/shared/types";
 import { jobQueue } from "@/server/jobs/queue";
 import { logger } from "@/server/lib/logger";
+import { recordAiOutcome } from "@/server/lib/metrics";
 import { getDb } from "@/server/lib/mongo";
 import { withTimeout } from "@/server/lib/timeout";
 import { publishToMatch } from "@/server/services/publish";
@@ -122,7 +123,8 @@ export async function writeCommentary(
   let source: "ai" | "template" = "template";
 
   // The admin switch (decision 8) is read per ball, so turning it off stops spending at once.
-  if (queuedMs < COMMENTARY_STALE_AFTER_MS && (await isAiCommentaryOn())) {
+  const wanted = await isAiCommentaryOn();
+  if (wanted && queuedMs < COMMENTARY_STALE_AFTER_MS) {
     const facts = ballFacts(ball, scoreboard);
     try {
       const result = await complete({
@@ -148,6 +150,9 @@ export async function writeCommentary(
       );
     }
   }
+
+  // Not counted while the admin switch is off: a template line is then what was asked for.
+  if (wanted) recordAiOutcome("commentary", source === "ai" ? "ai" : "fallback");
 
   let stored = false;
   try {
