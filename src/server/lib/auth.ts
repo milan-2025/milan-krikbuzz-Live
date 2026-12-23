@@ -1,3 +1,4 @@
+import { createSecretKey, type KeyObject } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
@@ -39,8 +40,17 @@ export async function verifyPassword(password: string, hash: string | null): Pro
   return bcrypt.compare(password, hash);
 }
 
+// Given the text, jsonwebtoken works out what kind of key it is again for every single request.
+let cachedKey: { secret: string; key: KeyObject } | undefined;
+
+function jwtKey(): KeyObject {
+  const secret = getConfig().JWT_SECRET;
+  if (cachedKey?.secret !== secret) cachedKey = { secret, key: createSecretKey(secret, "utf8") };
+  return cachedKey.key;
+}
+
 export function signToken(user: AuthUser): string {
-  return jwt.sign({ role: user.role, name: user.name }, getConfig().JWT_SECRET, {
+  return jwt.sign({ role: user.role, name: user.name }, jwtKey(), {
     algorithm: "HS256",
     expiresIn: TOKEN_TTL,
     subject: user.id,
@@ -50,7 +60,7 @@ export function signToken(user: AuthUser): string {
 /** Returns the user for a valid token, or null for a missing, bad or expired one. */
 export function verifyToken(token: string): AuthUser | null {
   try {
-    const decoded = jwt.verify(token, getConfig().JWT_SECRET, { algorithms: ["HS256"] });
+    const decoded = jwt.verify(token, jwtKey(), { algorithms: ["HS256"] });
     const payload = tokenPayloadSchema.parse(decoded);
     return { id: payload.sub, role: payload.role, name: payload.name };
   } catch {

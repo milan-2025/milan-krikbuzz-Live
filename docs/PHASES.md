@@ -42,7 +42,7 @@ correctness-critical algorithm).
 | 31 ✅ | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
 | 32 ✅ | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 ✅ | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `ssh-gate.sh`, `tune-sysctl.sh`, Mongo config + users + backup + restore (`deploy/db/README.md`), WireGuard, `deploy.yml` (deploys only once the variable `DOMAIN` is set), Stage B configs | H | dry-run deploy against a local compose |
-| 34 | **README + load-test scripts** [§13.13/14]: setup, env, deploy, disaster recovery, QA notes, k6 scripts, local load smoke | M | run k6 locally at small scale |
+| 34 ✅ | **README + load-test scripts** [§13.13/14]: `README.md` (setup, env, deploy, disaster recovery, QA notes), k6 `watch.js` + `predict.js`, `load-fans.mjs` (test fans), `server-stats.sh`, local load smoke | M | README “Load tests” → “Try it on one computer” |
 | 35 | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
 | 36 | **Load tests** [§13.14]: 10k → 20k → 30k on Stage A; Stage B for 100k | H | k6 results |
 
@@ -103,6 +103,27 @@ layout and screen content only where `architecture.md` says nothing.
 11. **Old predictions are archived too** (the user's decision; §11.3 doesn't mention them). They
     move to `predictionsArchive` with the balls of the same cycle and are deleted after 30 days.
     Points and the leaderboard live in `scores`, so fans lose nothing.
+
+## Things to check in the load tests (phase 36)
+
+Found in phase 34 on a laptop (both copies, MongoDB, Redis, Caddy and k6 sharing 8 vCPUs), so the
+numbers are pessimistic, but the causes are real. Measure on the servers before changing anything.
+
+1. **Guesses cost too much CPU for the burst target.** §12 wants 50,000 guesses in 5 s, i.e. about
+   1,250/s per copy with 8 copies. On the laptop a copy managed 100–200/s. Our own code is a small part:
+   `/api/health`, which does nothing, already costs about 3.5 ms of CPU, so it is Next.js's cost per
+   request. If the servers miss the target too: answer `POST /predictions` in `server.ts` before
+   Next.js (same contract, same code behind it).
+2. **Every new connection reads the match from MongoDB twice** and costs about 10 ms of CPU. §11.4
+   wants reconnect storms served from Redis. Keep the match in Redis or in memory if a storm hurts.
+3. **Overload can take every copy out at once.** Caddy drops a copy after one health check slower than
+   2 s, so copies that are only busy all disappear together and fans get 503. `health_fails 2` in both
+   Caddyfiles would soften it.
+4. **A crash during heavy load recovers slowly on a laptop.** With 1,000 fans, killing a copy passes every
+   rule. With 5,000, no ball was missed but reconnecting took about 35 s and only 4,905 were back when the
+   test ended: 1 to 3 together. Repeat this drill at every step on the servers.
+5. When the copy that bowls is killed without warning, play resumes after 11–13 s (the leader lock has
+   to expire). A normal restart takes 3–4 s. No ball is lost either way.
 
 ## Local environment notes
 

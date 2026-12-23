@@ -247,6 +247,8 @@ krikbuzz-live/
 │  ├─ tune-sysctl.sh            (Linux limits for 100k connections — section 11.2)
 │  ├─ backup-mongo.sh           (nightly off-site backup — section 11.3)
 │  ├─ restore-mongo.sh          (restore one of those backups)
+│  ├─ server-stats.sh           (one line per copy: fans, ball delivery, lag, heap)
+│  ├─ load-fans.mjs             (makes, counts and removes the load test's signed-in fans)
 │  └─ seed-admin.ts
 ├─ public/                      (manifest, icons, sounds)
 ├─ src/
@@ -277,7 +279,7 @@ krikbuzz-live/
 │     ├─ ai/                    (provider adapter, commentary, moderation, ask tools, summary)
 │     ├─ services/              (balls, scoreboard, predictions, leaderboard, chat, push)
 │     └─ jobs/                  (after-ball job runner with concurrency limits + error isolation)
-└─ test/                        (unit, contract, ws, e2e, load)
+└─ test/                        (unit, contract, ws, e2e, load: k6 `watch.js` + `predict.js`)
 ```
 
 ---

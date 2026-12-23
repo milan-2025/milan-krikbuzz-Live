@@ -11,6 +11,8 @@ export function getMongoClient(): MongoClient {
       appName: `krikbuzz-${config.INSTANCE_ID}`,
       serverSelectionTimeoutMS: 5_000,
       connectTimeoutMS: 5_000,
+      // §11.3: 6–8 copies share one MongoDB, so each keeps to 50 connections.
+      maxPoolSize: 50,
       socketTimeoutMS: 30_000,
     });
   }
