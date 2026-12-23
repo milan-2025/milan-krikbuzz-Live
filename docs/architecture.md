@@ -35,7 +35,7 @@ the **API contract in section 6**, which must be followed exactly.
 ## 2. Hosting decision (important — locked)
 
 **The product is ONE Next.js application** (custom server). It runs as several identical copies on
-VPS servers in India, with **self-hosted MongoDB on its own separate server**. There
+VPS servers in one region, with **self-hosted MongoDB on its own separate server**. There
 is no Vercel and no managed database. One codebase, one domain, one deployment process.
 
 - Next.js runs with a **custom server** (`server.ts`). Each copy of the app is one Node process
@@ -50,7 +50,7 @@ is no Vercel and no managed database. One codebase, one domain, one deployment p
 
 ### Servers — current deployment: 2 servers (Stage A, decision locked)
 
-The project starts on **two VPS servers in an India region** (Mumbai preferred), to keep costs
+The project starts on **two VPS servers at Hostinger in Malaysia** (close to India), to keep costs
 low while the client evaluates and approves it. The code is written for the full scale-up layout
 (Stage B below) from day one, so moving up is a **server/config change, never a code change**.
 
@@ -958,9 +958,11 @@ required**:
 db VPS**. Not Atlas, and never on the same server as the app.
 
 **Setup**
-- Ubuntu LTS, MongoDB installed from the official MongoDB apt repository, running as a systemd
-  service (`Restart=always`). Data directory on a **separate attached SSD/NVMe volume**, formatted
-  **XFS** (recommended for WiredTiger), mounted with `noatime`.
+- **Ubuntu 24.04** on server-2, not 26.04: MongoDB 8 can crash on Linux kernels 6.19 to 7.0.13.
+  MongoDB installed from the official MongoDB apt repository, running as a systemd service
+  (`Restart=always`). Data directory on a **separate attached SSD/NVMe volume**, formatted
+  **XFS** (recommended for WiredTiger), mounted with `noatime`. **Stage A exception:** Hostinger's
+  VPS has a single ext4 disk, so the data is on that; use a separate XFS volume in Stage B.
 - Run as a **single-node replica set `rs0`** from day one (this enables transactions and change
   streams, and makes the upgrade to 3 nodes a config change with **no code change**).
 - **Security:** `security.authorization: enabled`, a replica-set keyfile, `net.bindIp` = localhost
@@ -1208,7 +1210,7 @@ Finish each phase, with its tests passing, before starting the next. Commit at t
 10. **Innings summary (G2).**
 11. **PWA + offline scorecard, push for wickets, voice Ask (extras).**
 12. **Polish (M7):** all loading/empty/error states, accessibility pass, Lighthouse, E2E, load test.
-13. **Deploy (Stage A):** order server-1 and server-2 in an India region, set up the private network
+13. **Deploy (Stage A):** order server-1 and server-2 in the same region (Malaysia, section 2), set up the private network
     or WireGuard tunnel, and harden both servers (sections 2, 11.2);
     install and secure MongoDB (`rs0`, auth, keyfile, private IP only) and set up + **test-restore**
     the nightly off-site backup (11.3); install Redis with password + AOF; Dockerfile and

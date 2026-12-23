@@ -8,8 +8,10 @@ instead in `mongod.conf`, for `RS_HOST` in step 5, and in the app's `MONGODB_URI
 
 ## 1. Set up MongoDB
 
+Use **Ubuntu 24.04**. MongoDB 8 can crash on the newer Linux kernel of Ubuntu 26.04.
+
 1. **Private link first.** Set up WireGuard with `../wireguard/`, and check `ping 10.10.0.1`.
-2. **Data disk.** Format the separate volume as XFS and mount it. Replace `/dev/DISK` with the right
+2. **Data disk.** Skip this if the server has only one disk, as at Hostinger. Otherwise format the separate volume as XFS and mount it. Replace `/dev/DISK` with the right
    disk from `lsblk`; formatting erases it.
    ```
    mkfs.xfs /dev/DISK
