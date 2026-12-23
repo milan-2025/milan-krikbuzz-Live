@@ -41,7 +41,7 @@ correctness-critical algorithm).
 | 30 ✅ | **E2E** [§13.12]: Playwright mobile: watch, sign up, predict, chat, ask | M | `pnpm test:e2e` |
 | 31 ✅ | **Ops jobs + metrics** [§11]: retention/archive job, `/internal/metrics`, event-loop lag, AI token logging | M | hit `/internal/metrics` |
 | 32 ✅ | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
-| 33 | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `tune-sysctl.sh`, Mongo config + backup, WireGuard, `deploy.yml`, Stage B configs | H | dry-run deploy against a local compose |
+| 33 ✅ | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `ssh-gate.sh`, `tune-sysctl.sh`, Mongo config + users + backup + restore (`deploy/db/README.md`), WireGuard, `deploy.yml` (deploys only once the variable `DOMAIN` is set), Stage B configs | H | dry-run deploy against a local compose |
 | 34 | **README + load-test scripts** [§13.13/14]: setup, env, deploy, disaster recovery, QA notes, k6 scripts, local load smoke | M | run k6 locally at small scale |
 | 35 | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
 | 36 | **Load tests** [§13.14]: 10k → 20k → 30k on Stage A; Stage B for 100k | H | k6 results |

@@ -1,0 +1,145 @@
+# Stage A, server-1 (architecture.md §2, §11.2): Caddy + 4–6 app copies + Redis.
+# Lives in /opt/krikbuzz next to .env (made from env.example), Caddyfile and scripts/.
+#
+#   docker compose up -d caddy redis     # once, at set-up
+#   ./scripts/deploy.sh <image-tag>      # starts and updates the app copies, one at a time
+#
+# deploy.sh records which image each copy runs in docker-compose.override.yml, which Compose reads
+# by itself, so a plain `docker compose up -d` never changes the version of a copy.
+name: krikbuzz
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "5"
+
+# Containers don't inherit these from the host (scripts/tune-sysctl.sh sets them there).
+x-sysctls: &sysctls
+  net.core.somaxconn: 65535
+  net.ipv4.tcp_max_syn_backlog: 65535
+  net.ipv4.ip_local_port_range: 1024 65535
+  net.ipv4.tcp_tw_reuse: 1
+  net.ipv4.tcp_fin_timeout: 15
+
+x-ulimits: &ulimits
+  nofile: 1048576
+
+x-app: &app
+  image: ${IMAGE:-ghcr.io/milan-2025/krikbuzz}:not-deployed-yet
+  env_file: .env
+  restart: always
+  # The graceful shutdown takes up to 30 s. The image brings its own health check.
+  stop_grace_period: 35s
+  mem_limit: ${APP_MEMORY:-3g}
+  ulimits: *ulimits
+  sysctls: *sysctls
+  logging: *logging
+
+x-app-env: &app-env
+  NODE_ENV: production
+  PORT: "3000"
+  HOST: 0.0.0.0
+  PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: always
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      APP_UPSTREAMS: ${APP_UPSTREAMS:-app-a:3000 app-b:3000 app-c:3000 app-d:3000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - static:/srv/_next/static:ro
+      # The HTTPS certificates. Losing this volume means asking for new ones.
+      - caddy-data:/data
+      - caddy-config:/config
+    ulimits: *ulimits
+    sysctls: *sysctls
+    logging: *logging
+
+  app-a:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: s1-a }
+  app-b:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: s1-b }
+  app-c:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: s1-c }
+  app-d:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: s1-d }
+  # Two more copies: set COMPOSE_PROFILES=six and the longer APP_UPSTREAMS in .env (see env.example).
+  app-e:
+    <<: *app
+    profiles: ["six"]
+    environment: { <<: *app-env, INSTANCE_ID: s1-e }
+  app-f:
+    <<: *app
+    profiles: ["six"]
+    environment: { <<: *app-env, INSTANCE_ID: s1-f }
+
+  # Run by deploy.sh before it updates any copy: puts the new version's scripts and styles where
+  # Caddy serves them. The previous versions' files stay for 60 days, so a page opened before a
+  # deploy keeps working after it.
+  static:
+    image: ${IMAGE:-ghcr.io/milan-2025/krikbuzz}:not-deployed-yet
+    profiles: ["tools"]
+    user: root
+    network_mode: none
+    volumes:
+      - static:/static
+    command:
+      - sh
+      - -euc
+      - |
+        rm -rf /static/.incoming
+        cp -r /app/.next/static /static/.incoming
+        cd /static/.incoming
+        find . -type f -exec sh -euc 'for file; do mkdir -p "../$${file%/*}"; mv -f "$$file" "../$$file"; done' sh {} +
+        cd /static
+        rm -rf .incoming
+        find . -type f -mtime +60 -delete
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: always
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 2gb
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    mem_limit: 4g
+    ulimits: *ulimits
+    sysctls:
+      net.core.somaxconn: 65535
+    logging: *logging
+
+volumes:
+  static:
+  caddy-data:
+  caddy-config:
+  redis-data:

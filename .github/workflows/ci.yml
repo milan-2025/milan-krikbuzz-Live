@@ -56,6 +56,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The server files are used by hand and by deploy.yml, so nothing else here would notice a typo.
+  deploy-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck scripts/*.sh
+      - name: Compose files
+        run: |
+          export DOMAIN=example.com REDIS_PASSWORD=x SERVER_NAME=app-1 PRIVATE_IP=10.0.0.1 APP_UPSTREAMS=10.0.0.1:3001
+          for dir in stage-a app lb; do
+            touch "deploy/$dir/.env"
+            docker compose -f "deploy/$dir/docker-compose.yml" --profile '*' config -q
+          done
+      - name: Caddyfiles
+        run: |
+          for dir in stage-a lb; do
+            docker run --rm -e DOMAIN=example.com -e APP_UPSTREAMS="a:3000 b:3000" \
+              -v "$PWD/deploy/$dir/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11 \
+              caddy validate --config /etc/caddy/Caddyfile
+          done
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20

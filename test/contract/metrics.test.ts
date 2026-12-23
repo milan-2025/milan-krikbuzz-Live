@@ -25,7 +25,15 @@ describe("/internal", () => {
   it.runIf(local)("404s other internal paths and methods", async () => {
     expect((await getJson("/internal")).status).toBe(404);
     expect((await getJson("/internal/other")).status).toBe(404);
+    expect((await getJson("/internal/constructor")).status).toBe(404);
     expect((await postJson("/internal/metrics", {})).status).toBe(404);
+  });
+
+  it.runIf(local)("tells the deploy script that only the demo match is live", async () => {
+    const { status, body } = await getJson("/internal/deploy-check");
+    expect(status).toBe(200);
+    expect(body).toEqual({ liveMatches: [] });
+    expect((await getJson("/internal/deploy-check", { ip: "8.8.8.8" })).status).toBe(404);
   });
 
   it.runIf(local)("counts sockets, ball delivery and AI use, and holds no secrets", async () => {

@@ -1,0 +1,14 @@
+# server-2 (db): /etc/wireguard/wg0.conf, chmod 600. See server-1.conf.example.
+# Firewall on server-2 (and at the provider):
+#   ufw allow from SERVER_1_PUBLIC_IP to any port 51820 proto udp
+#   ufw allow in on wg0 from 10.10.0.1 to any port 27017 proto tcp
+[Interface]
+Address = 10.10.0.2/24
+PrivateKey = SERVER_2_PRIVATE_KEY
+ListenPort = 51820
+
+[Peer]
+PublicKey = SERVER_1_PUBLIC_KEY
+Endpoint = SERVER_1_PUBLIC_IP:51820
+AllowedIPs = 10.10.0.1/32
+PersistentKeepalive = 25

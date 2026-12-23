@@ -8,13 +8,18 @@ import { ensureIndexes } from "./src/server/lib/indexes";
 import { logger } from "./src/server/lib/logger";
 import { closeMongo, connectMongo } from "./src/server/lib/mongo";
 import { verifyToken } from "./src/server/lib/auth";
-import { handleInternal } from "./src/server/lib/internal";
+import { handleInternal, type InternalReports } from "./src/server/lib/internal";
 import { metricsReport } from "./src/server/lib/metrics";
 import { isShuttingDown } from "./src/server/lib/lifecycle";
 import { closeRedis, connectRedis, createRedisConnection, getRedis } from "./src/server/lib/redis";
 import { ballPagesSince, refreshScoreboard, warmCache } from "./src/server/services/balls";
 import { ChatFlusher, recentChat } from "./src/server/services/chat";
-import { DEMO_MATCH_ID, ensureDemoMatch, getMatch } from "./src/server/services/matches";
+import {
+  DEMO_MATCH_ID,
+  ensureDemoMatch,
+  getMatch,
+  liveRealMatches,
+} from "./src/server/services/matches";
 import { PredictionFlusher } from "./src/server/services/prediction-flusher";
 import { reportStands, seatFan } from "./src/server/services/stands";
 import { breakUntil } from "./src/server/sim/controls";
@@ -49,17 +54,21 @@ async function main(): Promise<void> {
   await app.prepare();
   const handleRequest = app.getRequestHandler();
   const handleUpgrade = app.getUpgradeHandler();
-  const internalReport = () =>
-    metricsReport({
-      instanceId: config.INSTANCE_ID,
-      imageTag: config.IMAGE_TAG,
-      sockets: () => hub.size,
-      maxSockets: config.WS_MAX_CONNECTIONS_PER_COPY,
-      jobs: jobStats,
-    });
+  const internalReports: InternalReports = {
+    metrics: () =>
+      metricsReport({
+        instanceId: config.INSTANCE_ID,
+        imageTag: config.IMAGE_TAG,
+        sockets: () => hub.size,
+        maxSockets: config.WS_MAX_CONNECTIONS_PER_COPY,
+        jobs: jobStats,
+      }),
+    // scripts/deploy.sh asks this first and waits while a real match is on (§11.5).
+    "deploy-check": async () => ({ liveMatches: await liveRealMatches() }),
+  };
 
   const server = createServer((req, res) => {
-    if (handleInternal(req, res, internalReport)) return;
+    if (handleInternal(req, res, internalReports)) return;
     handleRequest(req, res).catch((error: unknown) => {
       logger.error({ err: error, url: req.url }, "request failed");
       if (!res.headersSent) {

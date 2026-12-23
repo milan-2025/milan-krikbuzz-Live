@@ -1,0 +1,148 @@
+# Build the image and put it live (architecture.md §11.5, workflow 2). Starts by itself when `ci`
+# passes on main. By hand (Actions → deploy → Run workflow): give the tag of an earlier version to
+# go back to it, or leave it empty to deploy the newest commit on main.
+#
+# Until the repository variable DOMAIN is set, it only builds and stores the image.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (git commit) to deploy. Empty = build the newest commit
+        required: false
+      force:
+        description: Deploy even though a real match is live
+        type: boolean
+        default: false
+
+permissions: {}
+
+# Never two at once, and never stop one halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/krikbuzz
+  TAG: ${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  build:
+    # `event == push` keeps out pull requests from someone else's branch that is also named "main".
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ||
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - name: Started by hand - ci must have passed for this commit
+        if: github.event_name == 'workflow_dispatch' && !inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$TAG&status=success" --jq .total_count)
+          if [ "$passed" = 0 ]; then echo "::error::ci has not passed for $TAG"; exit 1; fi
+
+      - if: ${{ !inputs.tag }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - if: ${{ !inputs.tag }}
+        uses: docker/setup-buildx-action@v4
+      - if: ${{ !inputs.tag }}
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and store the image
+        if: ${{ !inputs.tag }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:main
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          # Public by nature: browsers need it to subscribe to wicket alerts.
+          build-args: NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    if: vars.DOMAIN != ''
+    runs-on: ubuntu-latest
+    # Six copies at up to 110 s each, twice (deploy + rollback), and the smoke test.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://${{ vars.DOMAIN }}
+    env:
+      SSH_USER: ${{ secrets.SSH_USER }}
+      # Stage A: server-1. Stage B: both app servers with a space between them.
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_PRIVATE_KEY" >~/.ssh/deploy; printf '%s\n' "$SSH_KNOWN_HOSTS" >~/.ssh/known_hosts)
+          cat >~/.ssh/config <<'CONF'
+          Host *
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 15
+            ServerAliveInterval 15
+          CONF
+
+      # The server only accepts "deploy <tag>" and "rollback" (scripts/ssh-gate.sh).
+      - name: Rolling deploy, one server and one copy at a time
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          for host in ${SSH_HOST:?the secret SSH_HOST is not set}; do
+            ssh -n "$SSH_USER@$host" "deploy $TAG $FORCE"
+          done
+
+      - name: Smoke test
+        id: smoke
+        run: node scripts/smoke-test.mjs "https://${{ vars.DOMAIN }}"
+
+      - name: The smoke test failed - put the previous version back
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          for host in $SSH_HOST; do
+            ssh -n "$SSH_USER@$host" "rollback --force"
+          done
+
+      - name: Tell the team
+        if: always()
+        env:
+          NOTIFY_TELEGRAM_TOKEN: ${{ secrets.NOTIFY_TELEGRAM_TOKEN }}
+          NOTIFY_TELEGRAM_CHAT_ID: ${{ secrets.NOTIFY_TELEGRAM_CHAT_ID }}
+          NOTIFY_SLACK_WEBHOOK: ${{ secrets.NOTIFY_SLACK_WEBHOOK }}
+          RESULT: ${{ job.status }}
+          MESSAGE: ${{ github.event.workflow_run.head_commit.message || 'started by hand' }}
+        run: |
+          ./scripts/notify.sh "Krikbuzz deploy: $RESULT
+          ${TAG:0:12}: ${MESSAGE%%$'\n'*}
+          $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

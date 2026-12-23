@@ -1,0 +1,16 @@
+[Unit]
+Description=Krikbuzz: back up MongoDB off the server
+Wants=network-online.target
+After=network-online.target mongod.service
+OnFailure=krikbuzz-alert@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/krikbuzz/backup.env
+ExecStart=/opt/krikbuzz/scripts/backup-mongo.sh
+DynamicUser=yes
+CacheDirectory=krikbuzz-backup
+CacheDirectoryMode=0700
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle

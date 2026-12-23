@@ -87,6 +87,17 @@ export async function listMatches(): Promise<MatchDoc[]> {
   );
 }
 
+/** Ids of matches being played now, not counting the demo match. Deploys wait for these (§11.5). */
+export async function liveRealMatches(): Promise<string[]> {
+  const matches = await matchesCollection()
+    .find(
+      { _id: { $ne: DEMO_MATCH_ID }, status: { $in: ["live", "innings_break"] } },
+      { projection: { _id: 1 } },
+    )
+    .toArray();
+  return matches.map((match) => match._id);
+}
+
 /** Team A bats first in odd cycles and team B in even ones, so the demo match alternates. */
 export function scoreboardContext(match: MatchDoc, cycle = match.cycle): ScoreboardContext {
   const teamAFirst = cycle % 2 === 1;

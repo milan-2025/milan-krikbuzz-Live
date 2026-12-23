@@ -1,0 +1,17 @@
+# server-1 (app): /etc/wireguard/wg0.conf, chmod 600. Only needed when the provider has no private
+# network (architecture.md §2). On both servers:
+#   apt install wireguard && wg genkey | tee /etc/wireguard/private.key | wg pubkey
+#   systemctl enable --now wg-quick@wg0 && ping 10.10.0.2
+[Interface]
+Address = 10.10.0.1/24
+PrivateKey = SERVER_1_PRIVATE_KEY
+ListenPort = 51820
+# The tunnel's packets are smaller than Docker's: agree on a size that fits, for the app copies.
+PostUp = iptables -t mangle -A FORWARD -o %i -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+PostDown = iptables -t mangle -D FORWARD -o %i -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+
+[Peer]
+PublicKey = SERVER_2_PUBLIC_KEY
+Endpoint = SERVER_2_PUBLIC_IP:51820
+AllowedIPs = 10.10.0.2/32
+PersistentKeepalive = 25

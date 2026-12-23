@@ -1,0 +1,32 @@
+# Stage B, the lb server (architecture.md §2, §11.2): Caddy only, the one public server.
+# Lives in /opt/krikbuzz next to Caddyfile and an .env with two lines:
+#   DOMAIN=<domain>
+#   APP_UPSTREAMS=<app-1 private IP>:3001 …:3002 …:3003 …:3004 <app-2 private IP>:3001 …:3004
+# Run scripts/tune-sysctl.sh first. Caddy uses the server's own network, so those limits apply to
+# it and Docker adds no extra hop to 200,000 connections.
+name: krikbuzz-lb
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: always
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      APP_UPSTREAMS: ${APP_UPSTREAMS:?set APP_UPSTREAMS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The HTTPS certificates. Losing this volume means asking for new ones.
+      - caddy-data:/data
+      - caddy-config:/config
+    ulimits:
+      nofile: 1048576
+    logging:
+      driver: json-file
+      options:
+        max-size: 50m
+        max-file: "5"
+
+volumes:
+  caddy-data:
+  caddy-config:

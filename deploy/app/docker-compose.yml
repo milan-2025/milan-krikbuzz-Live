@@ -1,0 +1,56 @@
+# Stage B, one per app server: app-1 and app-2 (architecture.md §2, §11.2). Four app copies, reachable
+# only on the server's private address. Lives in /opt/krikbuzz next to .env (from env.example) and
+# scripts/. Start and update it with ./scripts/deploy.sh <image-tag>, one server at a time.
+name: krikbuzz
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "5"
+
+# Containers don't inherit these from the host (scripts/tune-sysctl.sh sets them there).
+x-sysctls: &sysctls
+  net.core.somaxconn: 65535
+  net.ipv4.tcp_max_syn_backlog: 65535
+  net.ipv4.ip_local_port_range: 1024 65535
+  net.ipv4.tcp_tw_reuse: 1
+  net.ipv4.tcp_fin_timeout: 15
+
+x-ulimits: &ulimits
+  nofile: 1048576
+
+x-app: &app
+  image: ${IMAGE:-ghcr.io/milan-2025/krikbuzz}:not-deployed-yet
+  env_file: .env
+  restart: always
+  # The graceful shutdown takes up to 30 s. The image brings its own health check.
+  stop_grace_period: 35s
+  mem_limit: ${APP_MEMORY:-3g}
+  ulimits: *ulimits
+  sysctls: *sysctls
+  logging: *logging
+
+x-app-env: &app-env
+  NODE_ENV: production
+  PORT: "3000"
+  HOST: 0.0.0.0
+  PUBLIC_BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+
+services:
+  app-a:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: "${SERVER_NAME:?set SERVER_NAME in .env}-a" }
+    ports: ["${PRIVATE_IP:?set PRIVATE_IP in .env}:3001:3000"]
+  app-b:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: "${SERVER_NAME:?set SERVER_NAME in .env}-b" }
+    ports: ["${PRIVATE_IP:?set PRIVATE_IP in .env}:3002:3000"]
+  app-c:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: "${SERVER_NAME:?set SERVER_NAME in .env}-c" }
+    ports: ["${PRIVATE_IP:?set PRIVATE_IP in .env}:3003:3000"]
+  app-d:
+    <<: *app
+    environment: { <<: *app-env, INSTANCE_ID: "${SERVER_NAME:?set SERVER_NAME in .env}-d" }
+    ports: ["${PRIVATE_IP:?set PRIVATE_IP in .env}:3004:3000"]

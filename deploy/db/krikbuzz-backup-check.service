@@ -1,0 +1,12 @@
+[Unit]
+Description=Krikbuzz: is the newest backup less than 26 hours old?
+Wants=network-online.target
+After=network-online.target
+OnFailure=krikbuzz-alert@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/krikbuzz/backup.env
+ExecStart=/opt/krikbuzz/scripts/backup-mongo.sh --check
+DynamicUser=yes
+TimeoutStartSec=5min

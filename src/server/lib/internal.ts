@@ -26,6 +26,9 @@ export function isInternalRequest(req: Pick<IncomingMessage, "headers" | "socket
   return PRIVATE.check(address, isIPv6(address) ? "ipv6" : "ipv4");
 }
 
+/** What each `/internal/<name>` answers with. */
+export type InternalReports = Record<string, () => object | Promise<object>>;
+
 /**
  * Answers `/internal/*` (§11 "Observability": internal only). Returns false for every other
  * path. Outsiders get the same 404 as for a page that doesn't exist.
@@ -33,7 +36,7 @@ export function isInternalRequest(req: Pick<IncomingMessage, "headers" | "socket
 export function handleInternal(
   req: IncomingMessage,
   res: ServerResponse,
-  report: () => object,
+  reports: InternalReports,
 ): boolean {
   const path = (req.url ?? "/").split("?")[0]!;
   if (path !== "/internal" && !path.startsWith("/internal/")) return false;
@@ -41,19 +44,19 @@ export function handleInternal(
     res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify(body, null, 2));
   };
-  try {
-    if (path === "/internal/metrics" && req.method === "GET" && isInternalRequest(req)) {
-      send(200, report());
-    } else {
-      send(ERROR_STATUS.not_found, {
-        error: { code: "not_found", message: "This page does not exist." },
-      });
-    }
-  } catch (error) {
-    logger.error({ err: error }, "could not build the metrics");
+  const name = path.slice("/internal/".length);
+  const report = Object.hasOwn(reports, name) ? reports[name] : undefined;
+  if (!report || req.method !== "GET" || !isInternalRequest(req)) {
+    send(ERROR_STATUS.not_found, {
+      error: { code: "not_found", message: "This page does not exist." },
+    });
+    return true;
+  }
+  void (async () => send(200, await report()))().catch((error: unknown) => {
+    logger.error({ err: error, path }, "internal report failed");
     send(ERROR_STATUS.internal_error, {
       error: { code: "internal_error", message: "Something went wrong. Please try again." },
     });
-  }
+  });
   return true;
 }

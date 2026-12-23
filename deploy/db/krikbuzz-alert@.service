@@ -1,0 +1,9 @@
+[Unit]
+Description=Krikbuzz: tell the team that %i failed
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/krikbuzz/backup.env
+ExecStart=/opt/krikbuzz/scripts/notify.sh "Krikbuzz: %i failed on %H. See: journalctl -u %i"
+DynamicUser=yes
+TimeoutStartSec=2min

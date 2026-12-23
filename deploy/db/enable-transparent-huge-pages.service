@@ -1,0 +1,14 @@
+# Goes to /etc/systemd/system/. MongoDB 8 wants huge pages ON (older versions wanted them off):
+# https://www.mongodb.com/docs/v8.0/administration/tcmalloc-performance/
+[Unit]
+Description=Enable Transparent Hugepages (THP)
+DefaultDependencies=no
+After=sysinit.target local-fs.target
+Before=mongod.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -ec 'cd /sys/kernel/mm/transparent_hugepage; echo always >enabled; echo defer+madvise >defrag; echo 0 >khugepaged/max_ptes_none'
+
+[Install]
+WantedBy=basic.target

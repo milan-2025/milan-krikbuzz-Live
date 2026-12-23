@@ -241,8 +241,12 @@ krikbuzz-live/
 ├─ scripts/
 │  ├─ deploy.sh                 (rolling deploy of one image tag — sections 11.1, 11.5)
 │  ├─ rollback.sh               (re-deploy the previous good tag)
+│  ├─ ssh-gate.sh               (the only command GitHub's SSH key may run on a server)
+│  ├─ smoke-test.mjs            (is a deployed site working? — section 11.5)
+│  ├─ notify.sh                 (one message to the team on Telegram / Slack)
 │  ├─ tune-sysctl.sh            (Linux limits for 100k connections — section 11.2)
 │  ├─ backup-mongo.sh           (nightly off-site backup — section 11.3)
+│  ├─ restore-mongo.sh          (restore one of those backups)
 │  └─ seed-admin.ts
 ├─ public/                      (manifest, icons, sounds)
 ├─ src/
@@ -911,6 +915,12 @@ required**:
   app-b:3000 …` with `lb_policy least_conn`, `health_uri /api/health`, `health_interval 5s`,
   `health_timeout 2s`, `fail_duration 10s`, `lb_try_duration 5s`. WebSocket upgrades are proxied
   automatically. HTTP/2 and gzip for pages; long `Cache-Control` for `/_next/static`.
+- **Scripts and styles during a deploy:** a page from an updated copy would get a 404 for its files
+  from a copy that isn't updated yet. In Stage A `deploy.sh` first puts the new version's
+  `/_next/static` files in a volume that Caddy serves itself; files of earlier versions stay 60
+  days, so a page opened before a deploy keeps working. In Stage B `lb` asks the next copy on a 404.
+- Caddy adds `X-Forwarded-For` and ignores the visitor's own. The login limit per IP and the
+  privacy of `/internal/*` (which Caddy also blocks) rely on it: keep it that way.
 - **Stage B:** per app server, `deploy/app/docker-compose.yml` contains `app-a` … `app-d` (same image, unique
   `INSTANCE_ID`, published only on the server's **private IP** ports 3001–3004, `restart: always`,
   memory limit, `ulimits: nofile: 1048576`, healthcheck).
@@ -932,9 +942,13 @@ required**:
   net.ipv4.tcp_tw_reuse = 1
   net.ipv4.tcp_fin_timeout = 15
   net.core.netdev_max_backlog = 65535
+  net.netfilter.nf_conntrack_max = 1048576   # the firewall tracks every connection
+  vm.overcommit_memory = 1                   # recommended by Redis
   ```
   plus `nofile 1048576` limits for Docker and Caddy. Without this, a server stops accepting fans
-  after about 1,000 connections no matter how big it is.
+  after about 1,000 connections no matter how big it is. Containers don't inherit the `net.*`
+  values from the host, so the compose files set them again for Caddy and the app copies (Caddy on
+  `lb` uses the host's network instead).
 
 ### 11.3 Database — self-hosted MongoDB (decision locked)
 
@@ -951,8 +965,8 @@ db VPS**. Not Atlas, and never on the same server as the app.
   + the private IP only. Users: `admin` (cluster admin, used only for maintenance),
   `krikbuzz_app` (readWrite on the `krikbuzz` database only, used by the app), and `backup` (backup
   role). Strong random passwords stored only in the servers' `.env` files / secret manager.
-- **Tuning:** default WiredTiger cache (about 50% of RAM); disable Transparent Huge Pages (or follow
-  the MongoDB 8 production notes for the installed version); `ulimit -n 64000`+; `vm.swappiness=1`;
+- **Tuning:** default WiredTiger cache (about 50% of RAM); Transparent Huge Pages **on**, as
+  MongoDB 8 asks (older versions wanted them off; `deploy/db/enable-transparent-huge-pages.service`); `ulimit -n 64000`+; `vm.swappiness=1`;
   slow query log at 100 ms.
 - **Connection pools:** `maxPoolSize=50` per app copy (Stage A: 6 copies → max 300 connections;
   Stage B: 8 copies → max 400). Keep it
@@ -1089,11 +1103,13 @@ would use CPU/RAM on our servers). Builds never run on the production servers.
    the immutable `<git-sha>` tag, never `latest`.
 3. **Wait for approval** (the `production` environment), if enabled.
 4. **Deploy:** SSH into server-1 as the restricted `deploy` user (key and pinned host key from
-   secrets) and run `scripts/deploy.sh <git-sha>`. Stage B: run it on each app server **one server
-   at a time** (`max-parallel: 1`).
+   secrets) and run `scripts/deploy.sh <git-sha>`. Stage B: `SSH_HOST` lists both app servers and
+   they are updated **one server at a time**. The key can only run `scripts/ssh-gate.sh`, which
+   accepts `deploy <tag>` and `rollback` and keeps a deploy going if the connection drops.
+   This job is skipped until the repository variable `DOMAIN` is set.
 5. **Smoke test** from the runner: `GET https://<domain>/api/health` → `{"status":"ok"}`,
    `GET /api/matches` returns the demo match, and a WebSocket connection to `/ws?matchId=demo`
-   receives a `ball` within 10s. If the smoke test fails → run `scripts/rollback.sh` and fail the
+   receives a `ball` bowled just now within 10s (after the pause, if a break is on). If the smoke test fails → run `scripts/rollback.sh` and fail the
    workflow.
 6. **Notify** the team (Telegram/Slack/email) with the result, tag and commit message.
 
@@ -1109,10 +1125,13 @@ would use CPU/RAM on our servers). Builds never run on the production servers.
    sockets settle → next copy.
    If a copy does not become healthy: put that copy back on the previous tag, stop, exit non-zero.
    The copies not yet updated were never touched, so fans keep being served.
+   The version each copy runs is recorded in `docker-compose.override.yml`, so a plain
+   `docker compose up -d` never changes it.
 5. On success, write the tag to `/opt/krikbuzz/DEPLOYED_TAG` (and keep the previous one in
    `PREVIOUS_TAG`), then prune old images (keep the last 5).
 
-**`scripts/rollback.sh`** runs `deploy.sh "$(cat /opt/krikbuzz/PREVIOUS_TAG)"`. A rollback is the
+**`scripts/rollback.sh`** runs `deploy.sh "$(cat /opt/krikbuzz/PREVIOUS_TAG)"`, or, after a deploy
+that stopped halfway, puts every copy back on `DEPLOYED_TAG`. A rollback is the
 same rolling process, so it is also zero-downtime. It can also be triggered from GitHub with
 `workflow_dispatch` and a `tag`.
 
