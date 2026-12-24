@@ -7,12 +7,80 @@ It is one Next.js app with its own server (`server.ts`) that serves the pages, t
 WebSocket feed. Several identical copies run side by side, sharing MongoDB (what is stored) and Redis
 (what is live).
 
-- **Design and rules:** [docs/architecture.md](docs/architecture.md)
+**Live: <https://milan-krikbuzz.tech>**. No account is needed to watch.
+
+- **How it is built:** [ARCHITECTURE.md](ARCHITECTURE.md): diagram, data model and trade-offs
+- **Full design and API contract:** [docs/architecture.md](docs/architecture.md)
 - **Build phases and decisions:** [docs/PHASES.md](docs/PHASES.md)
 
-Contents: [Run it locally](#run-it-locally) · [Settings](#settings) · [Tests](#tests) ·
+Contents: [Test logins](#test-logins) · [Feature status](#feature-status) ·
+[AI usage log](#ai-usage-log) · [Run it locally](#run-it-locally) · [Settings](#settings) · [Tests](#tests) ·
 [Deploy](#deploy) · [Running the live site](#running-the-live-site) ·
 [Disaster recovery](#disaster-recovery) · [Load tests](#load-tests) · [Notes for QA](#notes-for-the-qa-team)
+
+## Test logins
+
+| Role      | How to get in                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **None**  | The live score, commentary, scorecard, leaderboard and offline mode work without an account                                       |
+| **Fan**   | Tap **Join free**: a name, any email address and a password of 8 or more characters. No email is sent, so a made-up address works |
+| **Admin** | Sent to the testers privately. It isn't here because this repo is public and an admin can pause the match for everyone            |
+
+An admin gets the page `/admin`, which switches AI commentary on and off, and may call
+`POST /api/matches/demo/simulate`. On your own computer you can make any account an admin: see
+[Run it locally](#run-it-locally).
+
+## Feature status
+
+| Feature                      | Status     | Notes                                                                                                        |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| Accounts and roles           | Done       | bcrypt and JWT; roles are checked on the server                                                              |
+| Live feed and scorecard      | Done       | Balls numbered without gaps; the score is always calculated from the stored balls                            |
+| Realtime and reconnecting    | Done       | WebSockets; a fan who drops out gets every missed ball, once and in order                                    |
+| Predictions and leaderboard  | Done       | Locked at the over's first ball; one guess per fan per over; 10 points for the right range, 3 for next to it |
+| Fan chat                     | Done       | Live, in stands; 5 messages per 10 seconds; checked by built-in rules and AI                                 |
+| AI commentary                | Done       | An admin can switch it off to save cost; ready-made lines then appear on the page instead                    |
+| Ask AI                       | Done       | Answers only from the stored balls; every number is checked before it is sent                                |
+| Innings summary              | Done       | Summary and three highlights after each innings                                                              |
+| Many copies                  | Done       | Four copies are live; any copy can fail without a ball being lost                                            |
+| _Bonus:_ wicket alerts       | Done       | Push notifications; on iPhone, add the site to the Home Screen first                                         |
+| _Bonus:_ install and offline | Done       | The last score and scorecard stay readable without internet                                                  |
+| _Bonus:_ ask by voice        | Done       | Chrome, Edge and Safari; the mic is hidden in browsers without speech recognition                            |
+| 20,000 fans at once          | Tested     | On the live servers: 95 % of balls arrived within 0.89 s                                                     |
+| 100,000 fans at once         | Not tested | Designed (Stage B, five servers), but it needs servers we haven't rented                                     |
+
+## AI usage log
+
+**AI wrote the code.** All code, tests, deploy scripts and documents were written with
+[Claude Code](https://claude.com/claude-code), and each commit names the model in its `Co-Authored-By` line.
+The developer directed the work: chose the design and the plan of short phases, made the product decisions,
+tried the app by hand, bought and set up the servers and domain, and decided what went live.
+
+| Date (2026) | Model              | What was built                                                                                                          |
+| ----------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 21 Dec      | Opus 5.5           | Phases 1–15: server, scoreboard, accounts, match simulator, live feed and catch-up, Home and match pages, sign-up       |
+| 22 Dec      | Opus 5.5           | Phases 16–27: predictions, leaderboard, chat and moderation, commentary, Ask AI, summaries, offline mode, wicket alerts |
+| 23 Dec      | Opus 5.5, Opus 5.6 | Phases 28–35: voice, accessibility, browser tests, archive, Docker, automatic tests and deploys, going live             |
+| 24 Dec      | Opus 5.6           | Phases 35–36: go-live checks, load tests, match breaks switched off, this README and ARCHITECTURE.md                    |
+
+**Decisions made by the developer, not the AI:** light theme by default, Claude as the AI provider, an admin
+switch for commentary, archiving old guesses, and adding and later removing the breaks between innings.
+
+**Problems the developer found by using the app, fixed with the AI:** the connection label stuck on "Offline",
+a chat fan count that went up with each refresh, and wicket alerts that didn't arrive because of a wrong key.
+
+**How the AI's work was checked:** 821 unit, 105 integration and 116 API contract tests and 6 browser
+tests; the automatic checks on every push; and failure drills on the live servers. The results are in
+[docs/PHASES.md](docs/PHASES.md#going-live-phase-35).
+
+**AI inside the app:**
+
+| Used for                    | Model            | Safeguard                                                                        |
+| --------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| Commentary, chat moderation | Claude Haiku 5.5 | Ready-made lines and built-in rules take over if the AI is slow, down or wrong   |
+| Ask AI, innings summaries   | Claude Opus 5.5  | It gets facts from the stored balls; an answer with any other number is rejected |
+
+Tests always use a fake AI.
 
 ## Run it locally
 
@@ -250,16 +318,15 @@ docker run --rm --network krikbuzz-dev_default -v "$PWD/test/load:/load" grafana
 docker compose -f docker-compose.dev.yml --profile app rm -sf app-a app-b
 ```
 
-The 90 seconds are there to outlast a break in the match. On Windows, run it from PowerShell. These two copies use the database from your `.env` set-up, and your
-AI key if there is one.
+On Windows, run it from PowerShell. These two copies use the database from your `.env` set-up, and your AI
+key if there is one.
 
 ## Notes for the QA team
 
 - **Base URL:** `https://<domain>`, for the site, `/api/*` and `wss://<domain>/ws`. The API contract is
   architecture.md §6 and the WebSocket messages are in §7.
-- **The match is called `demo`** and never stops. There is a ball at least every 3 seconds, except for a
-  30-second break between innings and 60 seconds between matches. A timer shows on screen and
-  `resumesAt` is in the `status` message.
+- **The match is called `demo`** and never stops. There is a ball at least every 3 seconds, also
+  between innings and between matches.
 - **Limits you will meet:** 10 sign-ups or log-ins per minute from one IP address, 5 chat messages per
   10 seconds, and 10 AI questions per minute. All answer `429` with `Retry-After`. For the load tests,
   use the test fans above instead of signing up thousands.

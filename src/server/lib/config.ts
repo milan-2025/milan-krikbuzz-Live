@@ -69,9 +69,9 @@ const envSchema = z.object({
     .max(3000, "must be 3000 or less (a ball at least every 3 seconds)")
     .default(2500),
   SIM_SEED: optionalText,
-  /** Decision 10: a pause after innings 1 and after each match, so fans can read the summary. */
-  SIM_INNINGS_BREAK_MS: z.coerce.number().int().min(0).max(600_000).default(30_000),
-  SIM_MATCH_BREAK_MS: z.coerce.number().int().min(0).max(600_000).default(60_000),
+  /** Decision 10: an optional pause after innings 1 and after each match. 0 = none (§9.1). */
+  SIM_INNINGS_BREAK_MS: z.coerce.number().int().min(0).max(600_000).default(0),
+  SIM_MATCH_BREAK_MS: z.coerce.number().int().min(0).max(600_000).default(0),
 
   WS_MAX_CONNECTIONS_PER_COPY: int(20_000),
   WS_ACCEPT_RATE_PER_SEC: int(500),

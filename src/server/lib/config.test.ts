@@ -23,6 +23,9 @@ describe("loadConfig", () => {
     expect(config.PORT).toBe(3000);
     expect(config.SIM_ENABLED).toBe(true);
     expect(config.SIM_BALL_INTERVAL_MS).toBe(2500);
+    // No breaks: a ball at least every 3 seconds, also between innings and matches (§9.1).
+    expect(config.SIM_INNINGS_BREAK_MS).toBe(0);
+    expect(config.SIM_MATCH_BREAK_MS).toBe(0);
     expect(config.WS_MAX_CONNECTIONS_PER_COPY).toBe(20_000);
     expect(config.WS_ACCEPT_RATE_PER_SEC).toBe(500);
     expect(config.CHAT_STAND_SIZE).toBe(2000);
