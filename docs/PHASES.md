@@ -43,7 +43,7 @@ correctness-critical algorithm).
 | 32 ✅ | **Build + Docker + CI** [§13.13]: `pnpm build`/`start`, multi-stage Dockerfile, `ci.yml`, `app-a`/`app-b` on :4001/:4002 in `docker-compose.dev.yml` (§7; until then `pnpm dev:scale` runs the two copies locally) | M | `docker build` + run the image locally |
 | 33 ✅ | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `ssh-gate.sh`, `tune-sysctl.sh`, Mongo config + users + backup + restore (`deploy/db/README.md`), WireGuard, `deploy.yml` (deploys only once the variable `DOMAIN` is set), Stage B configs | H | dry-run deploy against a local compose |
 | 34 ✅ | **README + load-test scripts** [§13.13/14]: `README.md` (setup, env, deploy, disaster recovery, QA notes), k6 `watch.js` + `predict.js`, `load-fans.mjs` (test fans), `server-stats.sh`, local load smoke | M | README “Load tests” → “Try it on one computer” |
-| 35 | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
+| 35 ✅ | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
 | 36 | **Load tests** [§13.14]: 10k → 20k → 30k on Stage A; Stage B for 100k | H | k6 results |
 
 ## Decisions (rule: when the design PDFs and `architecture.md` disagree, `architecture.md` wins)
@@ -115,6 +115,7 @@ Live since 2026-12-23 at <https://milan-krikbuzz.tech>: two Hostinger servers in
 | Smoke test, HTTPS, closed ports, key-only login | Pass |
 | The bowling copy killed, 40 fans watching | No ball missed or repeated, fans back in 3 s, play paused for 8 s |
 | Rollback and return, 20 fans watching | No ball missed or repeated |
+| Each whole server restarted, 20 fans watching | Site back by itself after 42 s (server-1) and 24 s (server-2), no ball missed |
 | Restore of the nightly backup on another computer | 21,411 records, none failed; the app ran on the copy |
 
 Found on the way: MongoDB 8 can't be trusted on Ubuntu 26.04 (use 24.04), `age` now makes long keys that
