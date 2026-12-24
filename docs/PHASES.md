@@ -44,7 +44,7 @@ correctness-critical algorithm).
 | 33 ✅ | **Deploy configs** [§13.13]: Stage A compose + Caddyfile, `deploy.sh`/`rollback.sh`, `ssh-gate.sh`, `tune-sysctl.sh`, Mongo config + users + backup + restore (`deploy/db/README.md`), WireGuard, `deploy.yml` (deploys only once the variable `DOMAIN` is set), Stage B configs | H | dry-run deploy against a local compose |
 | 34 ✅ | **README + load-test scripts** [§13.13/14]: `README.md` (setup, env, deploy, disaster recovery, QA notes), k6 `watch.js` + `predict.js`, `load-fans.mjs` (test fans), `server-stats.sh`, local load smoke | M | README “Load tests” → “Try it on one computer” |
 | 35 ✅ | **Go live (Stage A)** [§13.13]: you buy servers; I guide hardening, Mongo install, backup restore test, first deploy, crash drills | H | production smoke test |
-| 36 | **Load tests** [§13.14]: 10k → 20k → 30k on Stage A; Stage B for 100k | H | k6 results |
+| 36 ✅ | **Load tests** [§13.14]: Stage A measured up to 25k (results below). The 100k test waits for Stage B | H | k6 results |
 
 ## Decisions (rule: when the design PDFs and `architecture.md` disagree, `architecture.md` wins)
 
@@ -107,8 +107,8 @@ layout and screen content only where `architecture.md` says nothing.
 ## Going live (phase 35)
 
 Live since 2026-12-23 at <https://milan-krikbuzz.tech>: two Hostinger servers in Malaysia with 4 vCPU and
-16 GB each, four app copies. That is the smallest server-1 architecture.md §2 allows, so expect
-8,000–15,000 fans. AI commentary was switched off before launch; an admin can turn it on at `/admin`.
+16 GB each, four app copies. That is the smallest server-1 architecture.md §2 allows; phase 36
+measured what it holds. AI commentary was switched off before launch; an admin can turn it on at `/admin`.
 
 | Check | Result |
 | --- | --- |
@@ -121,26 +121,36 @@ Live since 2026-12-23 at <https://milan-krikbuzz.tech>: two Hostinger servers in
 Found on the way: MongoDB 8 can't be trusted on Ubuntu 26.04 (use 24.04), `age` now makes long keys that
 Ubuntu's version can't read, and the browser key for alerts must match the server's.
 
-## Things to check in the load tests (phase 36)
+## Load test results (phase 36)
 
-Found in phase 34 on a laptop (both copies, MongoDB, Redis, Caddy and k6 sharing 8 vCPUs), so the
-numbers are pessimistic, but the causes are real. Measure on the servers before changing anything.
+Measured on 2026-12-24 on the live Stage A servers (4 vCPU / 16 GB each, four copies). k6 ran on server-2
+beside MongoDB, which stayed almost idle. Hostinger's CPUs are shared: at times server-2 lost up to 16 %
+to other customers, so the numbers are a little pessimistic.
 
-1. **Guesses cost too much CPU for the burst target.** §12 wants 50,000 guesses in 5 s, i.e. about
-   1,250/s per copy with 8 copies. On the laptop a copy managed 100–200/s. Our own code is a small part:
-   `/api/health`, which does nothing, already costs about 3.5 ms of CPU, so it is Next.js's cost per
-   request. If the servers miss the target too: answer `POST /predictions` in `server.ts` before
-   Next.js (same contract, same code behind it).
-2. **Every new connection reads the match from MongoDB twice** and costs about 10 ms of CPU. §11.4
-   wants reconnect storms served from Redis. Keep the match in Redis or in memory if a storm hurts.
-3. **Overload can take every copy out at once.** Caddy drops a copy after one health check slower than
-   2 s, so copies that are only busy all disappear together and fans get 503. `health_fails 2` in both
-   Caddyfiles would soften it.
-4. **A crash during heavy load recovers slowly on a laptop.** With 1,000 fans, killing a copy passes every
-   rule. With 5,000, no ball was missed but reconnecting took about 35 s and only 4,905 were back when the
-   test ended: 1 to 3 together. Repeat this drill at every step on the servers.
-5. When the copy that bowls is killed without warning, play resumes after 11–13 s (the leader lock has
-   to expire). A normal restart takes 3–4 s. No ball is lost either way.
+| Test | Result | Pass |
+| --- | --- | --- |
+| 10,000 fans watching | 95 % of balls within 0.42 s, 99 % within 0.61 s | ✅ |
+| 15,000 | 0.77 s, 1.07 s | ✅ |
+| **20,000** | **0.89 s, 1.34 s** | ✅ |
+| 25,000 | 1.11 s, 1.71 s: over the 1 s limit, but nobody dropped, no ball missed | ❌ |
+| 20,000, the bowling copy killed | All 5,000 fans back within 8.4 s, no ball missed or repeated | ✅ |
+| 10,000 for 30 minutes | 6.5 million balls, none missed, memory steady | ✅ |
+| 3,000 guesses in 5 s | All saved, slowest answer 0.28 s | ✅ |
+| 5,000 guesses in 5 s | All saved, but 5 % took over 0.73 s, the slowest 1.54 s (limit 0.5 s) | ❌ |
+| 2,500 guesses while 10,000 watch | All saved, 99 % within 0.48 s, the slowest 0.61 s | nearly |
+| New visitors opening the page | 50 a second: 95 % within 0.15 s. 100: 0.83 s, CPU at 80–90 %. 150: too many | 100/s |
+
+What this means:
+
+1. **People arriving cost more than people watching.** 20,000 watching used about 40 % of server-1, but
+   100 page views a second nearly fill it. If everybody arrives in the same minute, that is the limit, not 20,000.
+2. **Guesses are far from §12's 50,000 in 5 s**, about 150 a second per copy against the 1,250 needed on
+   Stage B. The cost is Next.js's work per request, not our code. Before the 100k test, answer
+   `POST /predictions` in `server.ts` before Next.js (same contract, same code behind it).
+3. Reconnect storms are fine at this size, although each new connection reads the match from MongoDB twice.
+4. Caddy takes a copy out after one health check slower than 2 s, so overload could take all of them out
+   at once. It didn't happen here. `health_fails 2` in both Caddyfiles would soften it.
+5. Not tested: the 2-hour soak and everything above 25,000, which need Stage B and separate load machines.
 
 ## Local environment notes
 

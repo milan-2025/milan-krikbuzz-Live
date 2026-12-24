@@ -39,9 +39,10 @@ export const options = {
       exec: "guess",
       rate: RATE,
       duration: `${SECONDS}s`,
-      // Enough for every answer to take the full 500 ms.
-      preAllocatedVUs: Math.ceil(RATE / 2) + 10,
-      maxVUs: RATE + 10,
+      // Enough for every answer to take 2 s. Slower than that, k6 leaves fans out: the summary
+      // then shows dropped_iterations, and guesses_saved stays below FANS.
+      preAllocatedVUs: RATE + 10,
+      maxVUs: RATE * 2 + 10,
     },
     // A saved guess can't be made twice (409). Accepting it again means the first one was lost.
     recheck: {
@@ -100,6 +101,10 @@ export function guess(target) {
 
 export function again(target) {
   const step = Math.floor(FANS / Math.min(200, FANS));
-  const res = predict(target, OFFSET + exec.scenario.iterationInTest * step);
+  const index = exec.scenario.iterationInTest * step;
+  // A fan k6 never got to has nothing to lose. Everything completed so far, minus these rechecks:
+  const guessed = exec.instance.iterationsCompleted - exec.scenario.iterationInTest;
+  if (index >= guessed) return;
+  const res = predict(target, OFFSET + index);
   if (res.status === 201) forgotten.add(1);
 }

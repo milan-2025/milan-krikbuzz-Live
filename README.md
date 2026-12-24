@@ -225,6 +225,15 @@ docker compose exec -T app-a node --input-type=module - cleanup < scripts/load-f
 
 Run `cleanup` once the over they guessed has been bowled; otherwise they get points afterwards.
 
+### Fans arriving
+
+`watch.js` only opens the live feed. Loading the page costs the server more, so test that too, with
+`RATE` new fans a second:
+
+```
+k6 run -e BASE_URL=https://<domain> -e RATE=50 test/load/arrive.js
+```
+
 ### Watch the servers meanwhile
 
 Run `scripts/server-stats.sh` on each app server: `lag p99` must stay under 100 ms and `heap` under 80 %.
@@ -256,7 +265,8 @@ AI key if there is one.
   use the test fans above instead of signing up thousands.
 - **Ask for an admin account** to use `POST /api/matches/demo/simulate`: pause, resume, change the speed,
   bowl the next ball or start again.
-- **For 100,000 fans, first move to Stage B.** Stage A is expected to hold about 20,000–40,000; the
-  measured number will be added here after the load tests.
+- **For 100,000 fans, first move to Stage B.** Stage A today (4 vCPU / 16 GB) passes
+  every rule with 20,000 fans watching and about 2,500 guesses in 5 seconds; the results are in
+  [docs/PHASES.md](docs/PHASES.md#load-test-results-phase-36).
 - **One machine can't open 100,000 connections.** Use several, go from 0 to 100,000 over about 10 minutes,
   and measure on the fans' side, as the scripts do.

@@ -70,7 +70,9 @@ low while the client evaluates and approves it. The code is written for the full
   inside server-1's Docker network.
 - **Expected capacity (estimate, confirm with our own load test):**
   - 8 vCPU / 32 GB app server: about **20,000–40,000** concurrent live fans.
-  - 4 vCPU / 16 GB app server: about **8,000–15,000** concurrent live fans.
+  - 4 vCPU / 16 GB app server: about **8,000–15,000** concurrent live fans. **Measured on
+    2026-12-24: 20,000** watching pass every rule, 25,000 just miss (95 % of balls within 1.1 s).
+    Guesses: about 2,500 within 5 s (`docs/PHASES.md`, "Load test results").
   - Main limits: Caddy and the app share one CPU, shared-vCPU plans can vary under load, and
     login/sign-up rushes (bcrypt) are CPU-heavy. The db server is not the bottleneck thanks to
     the Redis-first design.
