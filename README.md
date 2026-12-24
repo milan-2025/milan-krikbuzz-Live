@@ -20,13 +20,13 @@ Contents: [Test logins](#test-logins) · [Feature status](#feature-status) ·
 
 ## Test logins
 
-| Role      | How to get in                                                                                                                     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **None**  | The live score, commentary, scorecard, leaderboard and offline mode work without an account                                       |
-| **Fan**   | Tap **Join free**: a name, any email address and a password of 8 or more characters. No email is sent, so a made-up address works |
-| **Admin** | Sign in with `milansinghdav@gmail.com` and password `Milansingh@1`. Fan features (guesses, chat, Ask AI) work with it too         |
+| Role      | How to get in                                                                                                                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **None**  | The live score, commentary, scorecard, leaderboard and offline mode work without an account                                                                                                        |
+| **Fan**   | Sign in with `milandeepbhalla@outlook.com` and password `Milwnsingh@1`. Or tap **Join free** to make your own: a name, any email address (no email is sent) and a password of 8 or more characters |
+| **Admin** | Sign in with `milansinghdav@gmail.com` and password `Milansingh@1`. Fan features (guesses, chat, Ask AI) work with it too                                                                          |
 
-This admin login is for the testers and works on the live site. An admin gets the page `/admin`, which switches
+Both logins are for the testers and work on the live site. An admin gets the page `/admin`, which switches
 AI commentary on and off, and may call `POST /api/matches/demo/simulate`, which can pause the match for
 everybody: please resume it afterwards. On your own computer you can make any account an admin: see
 [Run it locally](#run-it-locally).
