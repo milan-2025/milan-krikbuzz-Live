@@ -141,7 +141,8 @@ has the match open, and commentary has a daily limit (4,000 lines). Otherwise th
 as `getTopScorers`. Our code runs it on the stored balls and gives the model the facts to put into words. Before
 the answer goes out, every number in it must appear in those facts. If one doesn't, the model gets one more try,
 and after that a template answers. Questions that aren't about this match are politely refused. Commentary and
-summaries go through the same number check.
+summaries go through the same number check. Commentary is also checked for details nobody recorded, such as the
+shot or a fielder.
 
 The model never writes a database query and never sees the database. Tests use a fake AI, so they are free and
 give the same result every time.
@@ -157,17 +158,17 @@ give the same result every time.
 
 ## Trade-offs
 
-| We chose                                         | Because                                                          | The price                                                                                                                                  |
-| ------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| One program for pages, API and live feed         | One thing to build, deploy and scale                             | It can't run on Vercel. When a copy crashes, its fans lose everything for a few seconds until they reconnect to another                    |
-| WebSockets instead of asking again and again     | Balls arrive at once, and an idle fan costs almost nothing       | Reconnecting and catching up had to be built with care                                                                                     |
-| Our own MongoDB and Redis on two rented servers  | Fixed, low cost and full control                                 | Backups, updates and security are our job. Each server is a single point of failure: if one is down, so is the site                        |
-| One MongoDB member instead of three              | Budget; a replica set of one still gives transactions            | No automatic failover. If the disk is lost, we go back to last night's backup                                                              |
-| Guesses go to Redis first                        | Thousands arrive in the last seconds before an over              | If Redis crashes, up to about a second of guesses can be lost                                                                              |
-| Chat is allowed when the AI check is unavailable | A slow AI must not stop the chat                                 | Only the built-in check protects the chat for that time                                                                                    |
-| The AI check compares numbers                    | It is exact, fast and free                                       | It can't catch a wrong statement without a number in it. Giving the model only the facts makes that less likely                            |
-| Fans are put in "stands" for chat                | One room for 20,000 people would be unreadable and costly        | A fan sees only the messages of their own stand                                                                                            |
-| Next.js answers the API too                      | One framework, with shared types from the database to the screen | Each request costs more. New visitors are the first limit: about 100 pages a second on today's server, reached long before the live feed's |
+| We chose                                             | Because                                                          | The price                                                                                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| One program for pages, API and live feed             | One thing to build, deploy and scale                             | It can't run on Vercel. When a copy crashes, its fans lose everything for a few seconds until they reconnect to another                    |
+| WebSockets instead of asking again and again         | Balls arrive at once, and an idle fan costs almost nothing       | Reconnecting and catching up had to be built with care                                                                                     |
+| Our own MongoDB and Redis on two rented servers      | Fixed, low cost and full control                                 | Backups, updates and security are our job. Each server is a single point of failure: if one is down, so is the site                        |
+| One MongoDB member instead of three                  | Budget; a replica set of one still gives transactions            | No automatic failover. If the disk is lost, we go back to last night's backup                                                              |
+| Guesses go to Redis first                            | Thousands arrive in the last seconds before an over              | If Redis crashes, up to about a second of guesses can be lost                                                                              |
+| Chat is allowed when the AI check is unavailable     | A slow AI must not stop the chat                                 | Only the built-in check protects the chat for that time                                                                                    |
+| AI text is checked by fixed rules, not by another AI | Exact, fast and free                                             | It compares numbers and, in commentary, looks for words that can't be known. A wrong statement in other words can still get through        |
+| Fans are put in "stands" for chat                    | One room for 20,000 people would be unreadable and costly        | A fan sees only the messages of their own stand                                                                                            |
+| Next.js answers the API too                          | One framework, with shared types from the database to the screen | Each request costs more. New visitors are the first limit: about 100 pages a second on today's server, reached long before the live feed's |
 
 **Measured** on the live servers: 20,000 fans watching at once with 95 % of balls delivered within 0.89 s. At
 25,000 it was 1.11 s, over our one-second limit, with no ball missed. All results are in

@@ -69,7 +69,7 @@ switch for commentary, AI only while somebody is watching, archiving old guesses
 **Problems the developer found by using the app, fixed with the AI:** the connection label stuck on "Offline",
 a chat fan count that went up with each refresh, and wicket alerts that didn't arrive because of a wrong key.
 
-**How the AI's work was checked:** 821 unit, 109 integration and 116 API contract tests and 6 browser
+**How the AI's work was checked:** 846 unit, 109 integration and 116 API contract tests and 6 browser
 tests; the automatic checks on every push; and failure drills on the live servers. The results are in
 [docs/PHASES.md](docs/PHASES.md#going-live-phase-35).
 

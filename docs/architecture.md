@@ -580,8 +580,11 @@ See section 7. Target p95 under 1s from DB write to fan receipt. Measure it: the
   not in the input, no player stats, no invented facts.
 - To keep the cost down (decision 12 in PHASES.md), the AI is asked only while at least one fan has
   the match open, and at most `AI_COMMENTARY_DAILY_LIMIT` times a day. Otherwise: the template line.
-- 4s timeout. On timeout or error, use a **template line** (e.g. "FOUR! Sharma drives it through
-  the covers."), marked `source: "template"`, so every ball always gets a line.
+- A **detail guard** in code also rejects a line that claims something no ball records (the shot, the
+  line and length, a fielder, earlier balls); the template line is then used. Template lines follow
+  the same rule.
+- 4s timeout. On timeout or error, use a **template line** (e.g. "FOUR! Sharma finds the
+  boundary."), marked `source: "template"`, so every ball always gets a line.
 - Use a small concurrency limit (e.g. 5 in flight per instance). Only the simulator leader
   generates commentary, so each ball's commentary is created once and then published to all instances.
 

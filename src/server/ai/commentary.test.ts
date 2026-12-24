@@ -56,8 +56,8 @@ describe("guardLine (§14: no numbers that don't come from data)", () => {
   const facts = ballFacts(ball);
 
   it("keeps a good line, trimming quotes and spaces", () => {
-    expect(guardLine('  "FOUR! R. Batter pierces the gap, 27 for 1 now."  ', facts)).toBe(
-      "FOUR! R. Batter pierces the gap, 27 for 1 now.",
+    expect(guardLine('  "FOUR! R. Batter finds the boundary, 27 for 1 now."  ', facts)).toBe(
+      "FOUR! R. Batter finds the boundary, 27 for 1 now.",
     );
   });
 
@@ -67,13 +67,26 @@ describe("guardLine (§14: no numbers that don't come from data)", () => {
     expect(guardLine("That's his 3rd boundary today", facts)).toBeNull();
   });
 
+  it("refuses a detail nobody recorded, but knows the players' names", () => {
+    expect(guardLine("FOUR! R. Batter drives through the covers.", facts)).toBeNull();
+    const cover = { ...ball, batter: { id: "b1", name: "M. Cover" } };
+    expect(guardLine("FOUR! M. Cover finds the boundary.", ballFacts(cover))).not.toBeNull();
+    const lbw = ballFacts({ ...ball, wicket: { kind: "lbw", playerOutId: "b1" } });
+    expect(guardLine("Hit on the pads, and R. Batter is out lbw!", lbw)).not.toBeNull();
+  });
+
   it("refuses more than 20 words, several lines, or nothing", () => {
     const long = Array(MAX_COMMENTARY_WORDS + 1)
-      .fill("word")
+      .fill("runs")
       .join(" ");
     expect(guardLine(long, facts)).toBeNull();
-    expect(guardLine(Array(MAX_COMMENTARY_WORDS).fill("word").join(" "), facts)).not.toBeNull();
+    expect(guardLine(Array(MAX_COMMENTARY_WORDS).fill("runs").join(" "), facts)).not.toBeNull();
     expect(guardLine("FOUR!\nWhat a shot.", facts)).toBeNull();
     expect(guardLine("   ", facts)).toBeNull();
+  });
+
+  it("refuses a line that talks about its instructions", () => {
+    expect(guardLine('FOUR! Two short sentences needed: "FOUR! 27/1."', facts)).toBeNull();
+    expect(guardLine("FOUR! No score wording needed here.", facts)).toBeNull();
   });
 });

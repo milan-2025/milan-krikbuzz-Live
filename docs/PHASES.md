@@ -111,6 +111,11 @@ layout and screen content only where `architecture.md` says nothing.
     a day (default 4,000, nearly 3 hours of play; days are UTC). Otherwise the built-in lines are
     used, also when Redis can't answer. Free providers were looked at and don't fit: the match has
     about 34,500 balls a day, Groq's free plan allowed 100 requests.
+13. **Commentary says only what was recorded (user, 2026-12-24).** A ball has no shot, line and length
+    or fielder, but the AI and the built-in lines both made them up. The instructions are stricter, a
+    word check in code (`inventedDetails`) rejects such lines, and the built-in lines are rewritten.
+    On about 60 real balls with Haiku, lines with an invented detail fell from 32 of 61 to 7 of 62, and
+    the check stops those: fans get the built-in line for that ball.
 
 ## Going live (phase 35)
 

@@ -6,79 +6,84 @@ import type { BallMessage, WicketKind } from "./types";
  * arrives), so a fan sees the same words either way. Varied, but stable for the same ball.
  */
 
-const LINES: Record<string, string[]> = {
+type Line = (names: { batter: string; bowler: string }) => string;
+
+/** Only what the ball data says: no shots, no line and length, no fielders (they aren't recorded). */
+const LINES: Record<string, Line[]> = {
   six: [
-    "Launched high over the ropes for a huge six!",
-    "Gone all the way! That's sailed into the crowd.",
-    "Picked it up early and cleared the boundary with ease.",
+    ({ batter }) => `SIX! ${batter} sends it all the way over the ropes.`,
+    ({ batter, bowler }) => `That's huge! ${batter} takes ${bowler} for six.`,
+    ({ batter }) => `Maximum! ${batter} clears the boundary.`,
   ],
   four: [
-    "Driven through the gap and away to the boundary.",
-    "Beautifully timed, nobody moves. Four runs.",
-    "Cut hard past point and it races away for four.",
+    ({ batter }) => `FOUR! ${batter} finds the boundary.`,
+    ({ batter, bowler }) => `Four runs. ${batter} gets the better of ${bowler}.`,
+    ({ batter }) => `Away to the boundary, and ${batter} has four more.`,
   ],
   dot: [
-    "Good length on the stumps, blocked back to the bowler.",
-    "Beaten outside off. Tidy from the bowler.",
-    "Defended solidly. No run.",
+    ({ bowler }) => `Dot ball. ${bowler} gives nothing away.`,
+    ({ batter, bowler }) => `No run. ${bowler} keeps ${batter} quiet.`,
+    ({ batter }) => `Nothing off that one for ${batter}.`,
   ],
   single: [
-    "Pushed into the gap for a quick single.",
-    "Worked off the pads and they jog through for one.",
-    "Tapped to cover and they scamper a run.",
+    ({ batter }) => `${batter} takes a single.`,
+    ({ batter, bowler }) => `One run for ${batter} off ${bowler}.`,
+    () => "Just the single.",
   ],
   runs: [
-    "Placed into the gap and they come back for more.",
-    "Good running between the wickets.",
-    "Pushed into the outfield, they hurry back for the extra run.",
+    ({ batter }) => `${batter} and partner come back for more.`,
+    ({ batter, bowler }) => `More than a single this time, ${batter} off ${bowler}.`,
+    () => "Good running between the wickets.",
   ],
-  wide: ["Strays down the leg side. Wide called.", "Too wide outside off. An extra run."],
+  wide: [
+    ({ bowler }) => `Wide from ${bowler}. Extras for the batting side.`,
+    () => "Wide called. It has to be bowled again.",
+  ],
   noball: [
-    "Overstepped! No ball, and a free run.",
-    "No ball called. The batting side gets an extra.",
+    ({ bowler }) => `No ball from ${bowler}. The batting side gets an extra.`,
+    () => "No ball called. That one costs the bowling side.",
   ],
-  byes: ["Beats everyone, including the keeper. Byes.", "Off the pads and away. Leg byes."],
+  bye: [() => "Byes. Not off the bat, but they all count."],
+  legbye: [() => "Leg byes. Not off the bat, but they all count."],
 };
 
-const WICKET_LINES: Record<WicketKind, string[]> = {
+const WICKET_LINES: Record<WicketKind, Line[]> = {
   bowled: [
-    "Plays down the wrong line and the stumps are knocked back!",
-    "Clean bowled! Through the gate.",
+    ({ bowler }) => `Bowled! ${bowler} hits the stumps.`,
+    ({ bowler }) => `Clean bowled! ${bowler} has a wicket.`,
   ],
   caught: [
-    "Goes for the big shot and it's taken safely in the deep!",
-    "Edged and caught! A big wicket.",
+    ({ bowler }) => `Caught! ${bowler} gets the breakthrough.`,
+    ({ bowler }) => `In the air, and taken! A wicket for ${bowler}.`,
   ],
   lbw: [
-    "Struck in front of the stumps. The finger goes up, out lbw!",
-    "Trapped in front! Out lbw.",
+    ({ bowler }) => `Up goes the finger! Out lbw to ${bowler}.`,
+    ({ bowler }) => `LBW! ${bowler} wins the appeal.`,
   ],
-  runout: [
-    "Sent back too late, and the bails are off. Run out!",
-    "A direct hit and they're short. Run out!",
-  ],
+  runout: [() => "Run out! Short of the crease.", () => "Run out! A wicket out of nowhere."],
   stumped: [
-    "Down the track, misses, and the keeper does the rest. Stumped!",
-    "Stumped! Lightning work behind the stumps.",
+    ({ bowler }) => `Stumped! The keeper does the rest for ${bowler}.`,
+    ({ bowler }) => `Stumped! Out of the crease, and ${bowler} has a wicket.`,
   ],
 };
 
-const pick = (lines: string[], seq: number) => lines[seq % lines.length]!;
+const pick = (lines: Line[], ball: BallMessage) =>
+  lines[ball.seq % lines.length]!({ batter: ball.batter.name, bowler: ball.bowler.name });
 
 /** A plain sentence for this ball, varied but stable for the same ball. */
 export function templateLine(ball: BallMessage): string {
-  if (ball.wicket) return pick(WICKET_LINES[ball.wicket.kind], ball.seq);
-  if (ball.isSix) return pick(LINES.six!, ball.seq);
-  if (ball.isFour) return pick(LINES.four!, ball.seq);
+  if (ball.wicket) return pick(WICKET_LINES[ball.wicket.kind], ball);
+  if (ball.isSix) return pick(LINES.six!, ball);
+  if (ball.isFour) return pick(LINES.four!, ball);
   switch (ball.extras.type) {
     case "wide":
-      return pick(LINES.wide!, ball.seq);
+      return pick(LINES.wide!, ball);
     case "noball":
-      return pick(LINES.noball!, ball.seq);
+      return pick(LINES.noball!, ball);
     case "bye":
     case "legbye":
-      return pick(LINES.byes!, ball.seq);
+      return pick(LINES[ball.extras.type]!, ball);
   }
-  if (ball.totalRuns === 0) return pick(LINES.dot!, ball.seq);
-  return pick(ball.totalRuns === 1 ? LINES.single! : LINES.runs!, ball.seq);
+  if (ball.totalRuns === 0) return pick(LINES.dot!, ball);
+  return pick(ball.totalRuns === 1 ? LINES.single! : LINES.runs!, ball);
 }
