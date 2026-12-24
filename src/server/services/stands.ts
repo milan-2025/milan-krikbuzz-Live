@@ -129,6 +129,22 @@ export async function seatFan(
 }
 
 /**
+ * Fans connected to a match right now, across every copy that still reports. Used to pay for
+ * AI only while somebody watches (decision 12).
+ */
+export async function countFans(redis: Redis, matchId: string, now = Date.now()): Promise<number> {
+  const copies = await redis.zrangebyscore(
+    keys.standCopies(matchId),
+    now - STAND_REPORT_STALE_MS,
+    "+inf",
+  );
+  const counts = await Promise.all(
+    copies.map((copy) => redis.hvals(keys.standCounts(matchId, copy))),
+  );
+  return counts.flat().reduce((sum, fans) => sum + Number(fans), 0);
+}
+
+/**
  * Replaces this copy's counts for a match with what it really has (sockets that closed are
  * dropped here), and marks the copy as alive. Called every STAND_REPORT_EVERY_MS by the hub.
  */

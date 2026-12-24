@@ -32,22 +32,22 @@ An admin gets the page `/admin`, which switches AI commentary on and off, and ma
 
 ## Feature status
 
-| Feature                      | Status     | Notes                                                                                                        |
-| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| Accounts and roles           | Done       | bcrypt and JWT; roles are checked on the server                                                              |
-| Live feed and scorecard      | Done       | Balls numbered without gaps; the score is always calculated from the stored balls                            |
-| Realtime and reconnecting    | Done       | WebSockets; a fan who drops out gets every missed ball, once and in order                                    |
-| Predictions and leaderboard  | Done       | Locked at the over's first ball; one guess per fan per over; 10 points for the right range, 3 for next to it |
-| Fan chat                     | Done       | Live, in stands; 5 messages per 10 seconds; checked by built-in rules and AI                                 |
-| AI commentary                | Done       | An admin can switch it off to save cost; ready-made lines then appear on the page instead                    |
-| Ask AI                       | Done       | Answers only from the stored balls; every number is checked before it is sent                                |
-| Innings summary              | Done       | Summary and three highlights after each innings                                                              |
-| Many copies                  | Done       | Four copies are live; any copy can fail without a ball being lost                                            |
-| _Bonus:_ wicket alerts       | Done       | Push notifications; on iPhone, add the site to the Home Screen first                                         |
-| _Bonus:_ install and offline | Done       | The last score and scorecard stay readable without internet                                                  |
-| _Bonus:_ ask by voice        | Done       | Chrome, Edge and Safari; the mic is hidden in browsers without speech recognition                            |
-| 20,000 fans at once          | Tested     | On the live servers: 95 % of balls arrived within 0.89 s                                                     |
-| 100,000 fans at once         | Not tested | Designed (Stage B, five servers), but it needs servers we haven't rented                                     |
+| Feature                      | Status     | Notes                                                                                                                     |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Accounts and roles           | Done       | bcrypt and JWT; roles are checked on the server                                                                           |
+| Live feed and scorecard      | Done       | Balls numbered without gaps; the score is always calculated from the stored balls                                         |
+| Realtime and reconnecting    | Done       | WebSockets; a fan who drops out gets every missed ball, once and in order                                                 |
+| Predictions and leaderboard  | Done       | Locked at the over's first ball; one guess per fan per over; 10 points for the right range, 3 for next to it              |
+| Fan chat                     | Done       | Live, in stands; 5 messages per 10 seconds; checked by built-in rules and AI                                              |
+| AI commentary                | Done       | Runs while somebody is watching, up to 4,000 lines a day, and an admin can switch it off; then ready-made lines are shown |
+| Ask AI                       | Done       | Answers only from the stored balls; every number is checked before it is sent                                             |
+| Innings summary              | Done       | Summary and three highlights after each innings                                                                           |
+| Many copies                  | Done       | Four copies are live; any copy can fail without a ball being lost                                                         |
+| _Bonus:_ wicket alerts       | Done       | Push notifications; on iPhone, add the site to the Home Screen first                                                      |
+| _Bonus:_ install and offline | Done       | The last score and scorecard stay readable without internet                                                               |
+| _Bonus:_ ask by voice        | Done       | Chrome, Edge and Safari; the mic is hidden in browsers without speech recognition                                         |
+| 20,000 fans at once          | Tested     | On the live servers: 95 % of balls arrived within 0.89 s                                                                  |
+| 100,000 fans at once         | Not tested | Designed (Stage B, five servers), but it needs servers we haven't rented                                                  |
 
 ## AI usage log
 
@@ -61,26 +61,27 @@ tried the app by hand, bought and set up the servers and domain, and decided wha
 | 21 Dec      | Opus 5.5           | Phases 1–15: server, scoreboard, accounts, match simulator, live feed and catch-up, Home and match pages, sign-up       |
 | 22 Dec      | Opus 5.5           | Phases 16–27: predictions, leaderboard, chat and moderation, commentary, Ask AI, summaries, offline mode, wicket alerts |
 | 23 Dec      | Opus 5.5, Opus 5.6 | Phases 28–35: voice, accessibility, browser tests, archive, Docker, automatic tests and deploys, going live             |
-| 24 Dec      | Opus 5.6           | Phases 35–36: go-live checks, load tests, match breaks switched off, this README and ARCHITECTURE.md                    |
+| 24 Dec      | Opus 5.6           | Phases 35–36: go-live checks, load tests, match breaks off, lower AI cost, this README, ARCHITECTURE.md                 |
 
 **Decisions made by the developer, not the AI:** light theme by default, Claude as the AI provider, an admin
-switch for commentary, archiving old guesses, and adding and later removing the breaks between innings.
+switch for commentary, AI only while somebody is watching, archiving old guesses, and adding and later removing the breaks between innings.
 
 **Problems the developer found by using the app, fixed with the AI:** the connection label stuck on "Offline",
 a chat fan count that went up with each refresh, and wicket alerts that didn't arrive because of a wrong key.
 
-**How the AI's work was checked:** 821 unit, 105 integration and 116 API contract tests and 6 browser
+**How the AI's work was checked:** 821 unit, 109 integration and 116 API contract tests and 6 browser
 tests; the automatic checks on every push; and failure drills on the live servers. The results are in
 [docs/PHASES.md](docs/PHASES.md#going-live-phase-35).
 
 **AI inside the app:**
 
-| Used for                    | Model            | Safeguard                                                                        |
-| --------------------------- | ---------------- | -------------------------------------------------------------------------------- |
-| Commentary, chat moderation | Claude Haiku 5.5 | Ready-made lines and built-in rules take over if the AI is slow, down or wrong   |
-| Ask AI, innings summaries   | Claude Opus 5.5  | It gets facts from the stored balls; an answer with any other number is rejected |
+| Used for                                       | Model            | Safeguard                                                                        |
+| ---------------------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| Commentary, innings summaries, chat moderation | Claude Haiku 5.5 | Ready-made lines and built-in rules take over if the AI is slow, down or wrong   |
+| Ask AI                                         | Claude Opus 5.5  | It gets facts from the stored balls; an answer with any other number is rejected |
 
-Tests always use a fake AI.
+To keep the cost down, the AI writes commentary and summaries only while somebody is watching, and at most
+4,000 commentary lines a day. Otherwise fans see the ready-made lines. Tests always use a fake AI.
 
 ## Run it locally
 
@@ -218,7 +219,8 @@ Deploys refuse to start while a real match is live; the demo match doesn't count
 - **How are the copies doing?** `./scripts/server-stats.sh` on server-1. For everything, including AI use:
   `docker compose exec app-a node -e 'fetch("http://127.0.0.1:3000/internal/metrics").then(r=>r.text()).then(console.log)'`
 - **Logs:** `docker compose logs -f --tail 100 app-a`
-- **AI costs too much?** Sign in as admin and turn AI commentary off on `/admin`.
+- **AI costs too much?** Sign in as admin and turn AI commentary off on `/admin`, or lower
+  `AI_COMMENTARY_DAILY_LIMIT` in `.env`. Without visitors the AI writes nothing.
 - **Set alerts** at the provider for disk (70 % and 85 %), CPU and memory on both servers.
 
 ## Disaster recovery

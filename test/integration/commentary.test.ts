@@ -8,17 +8,25 @@ import {
   commentaryCollection,
   writeCommentary,
 } from "@/server/ai/commentary";
+import { isAnyoneWatching, takeCommentaryCall } from "@/server/ai/budget";
 import { mockProvider, setProvider, type AiProvider } from "@/server/ai/provider";
 import { jobQueue } from "@/server/jobs/queue";
+import { getConfig } from "@/server/lib/config";
 import { keys } from "@/server/lib/keys";
 import { getRedis } from "@/server/lib/redis";
 import { isAiCommentaryOn, setAiCommentary } from "@/server/services/settings";
 import { DESERT_HAWKS, MONSOON_KINGS } from "@/server/sim/rosters";
 import { bowlNext } from "@/server/sim/writer";
-import { connectIntegrationServices, createMatch } from "../support/integration-helpers";
+import {
+  connectIntegrationServices,
+  createMatch,
+  fanWatching,
+} from "../support/integration-helpers";
 
 connectIntegrationServices();
+const dailyLimit = getConfig().AI_COMMENTARY_DAILY_LIMIT;
 afterEach(async () => {
+  getConfig().AI_COMMENTARY_DAILY_LIMIT = dailyLimit;
   setProvider(undefined);
   await setAiCommentary(true);
 });
@@ -47,12 +55,14 @@ async function listen(matchId: string) {
   return { received, stop: () => subscriber.quit() };
 }
 
+/** A ball that has no commentary yet, in a match a fan is watching. */
 async function aBall(): Promise<BallMessage> {
   const matchId = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 2);
   setProvider(null); // bowlNext queues commentary; keep it out of these tests
   const { message } = await bowlNext(matchId);
   await jobQueue({ name: "commentary", concurrency: 5, timeoutMs: 10_000, maxQueued: 12 }).idle();
   await commentaryCollection().deleteMany({ matchId });
+  await fanWatching(matchId);
   return message;
 }
 
@@ -159,10 +169,65 @@ describe("writeCommentary (§8 M6 a)", () => {
   });
 });
 
+describe("AI commentary costs little (decision 12)", () => {
+  /** Counts how often the AI is asked. */
+  function counting() {
+    const asked = { times: 0 };
+    setProvider({
+      ...answering("x"),
+      complete: async (r) => {
+        asked.times += 1;
+        return { text: "What a ball!", model: r.model, inputTokens: 0, outputTokens: 0 };
+      },
+    });
+    return asked;
+  }
+
+  it("asks no AI while nobody watches, and starts again when a fan arrives", async () => {
+    const ball = await aBall();
+    await fanWatching(ball.matchId, 0);
+    expect(await isAnyoneWatching(ball.matchId)).toBe(false);
+    const asked = counting();
+    await expect(writeCommentary(ball, undefined)).resolves.toEqual({
+      text: templateLine(ball),
+      source: "template",
+      stored: true,
+    });
+    expect(asked.times).toBe(0);
+
+    await commentaryCollection().deleteMany({ matchId: ball.matchId });
+    await fanWatching(ball.matchId);
+    await expect(writeCommentary(ball, undefined)).resolves.toMatchObject({ source: "ai" });
+    expect(asked.times).toBe(1);
+  });
+
+  it("asks no AI once the daily limit is used up", async () => {
+    const ball = await aBall();
+    const asked = counting();
+    getConfig().AI_COMMENTARY_DAILY_LIMIT = 0;
+    await expect(writeCommentary(ball, undefined)).resolves.toMatchObject({ source: "template" });
+    expect(asked.times).toBe(0);
+  });
+
+  it("allows exactly the limit each day, also when calls come together", async () => {
+    getConfig().AI_COMMENTARY_DAILY_LIMIT = 3;
+    const day = new Date("2020-01-01T23:59:00Z");
+    const next = new Date("2020-01-02T00:01:00Z");
+    const dayKeys = ["2020-01-01", "2020-01-02"].map(keys.aiCommentaryCalls);
+    await getRedis().del(...dayKeys);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => takeCommentaryCall(day)));
+    expect(answers.filter(Boolean)).toHaveLength(3);
+    expect(await getRedis().ttl(dayKeys[0]!)).toBeGreaterThan(24 * 60 * 60);
+    expect(await takeCommentaryCall(next)).toBe(true);
+    await getRedis().del(...dayKeys);
+  });
+});
+
 describe("a slow AI never slows the ball (§3, Phase 21 slow-provider test)", () => {
   it("balls are stored and broadcast at once while the AI hangs", async () => {
     const matchId = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 2);
     const feed = await listen(matchId);
+    await fanWatching(matchId);
     setProvider(mockProvider(10_000));
     for (let i = 0; i < 3; i++) {
       const started = Date.now();

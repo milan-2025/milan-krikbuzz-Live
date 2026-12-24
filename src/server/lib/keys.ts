@@ -20,6 +20,8 @@ export const keys = {
   simLeader: (matchId: string) => `sim:leader:${matchId}`,
   /** Set while an admin has turned AI commentary off (decision 8): balls get template lines. */
   aiCommentaryOff: () => "settings:ai-commentary-off",
+  /** AI commentary calls made on one UTC day, for the daily limit (decision 12). */
+  aiCommentaryCalls: (day: string) => `ai:commentary:calls:${day}`,
   /** Set while the auto loop is paused (§9.3). */
   simPaused: (matchId: string) => `sim:paused:${matchId}`,
   /** While set: the epoch ms when the break after an innings ends (decision 10). */

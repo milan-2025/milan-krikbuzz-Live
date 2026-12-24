@@ -11,6 +11,7 @@ import { withTimeout } from "@/server/lib/timeout";
 import { ballsCollection, toDelivery } from "@/server/services/balls";
 import { getMatch, playerNames, scoreboardContext, type MatchDoc } from "@/server/services/matches";
 import { publishToMatch } from "@/server/services/publish";
+import { isAnyoneWatching } from "./budget";
 import { unknownNumbers } from "./guard";
 import { complete, type JsonObjectSchema } from "./provider";
 
@@ -260,8 +261,8 @@ export function summaryProblems(
 async function askAi(facts: InningsFacts, signal: AbortSignal | undefined, problems?: string[]) {
   const result = await complete({
     feature: "summary",
-    tier: "smart",
-    effort: "low",
+    // The fast model: the facts are ready, and this runs about 280 times a day (decision 12).
+    tier: "fast",
     system: SYSTEM,
     user: JSON.stringify({
       facts,
@@ -343,7 +344,10 @@ export async function writeInningsSummary(
       return null;
     }
 
-    const written = await composeSummary(facts, signal);
+    // Nobody watching: no AI call, the template summary is stored (decision 12).
+    const written = (await isAnyoneWatching(matchId))
+      ? await composeSummary(facts, signal)
+      : { ...templateSummary(facts), source: "template" as const };
     const doc: InningsSummaryDoc = { matchId, cycle, innings, ...written, createdAt: new Date() };
     const stored = await withTimeout(
       inningsSummariesCollection().updateOne(

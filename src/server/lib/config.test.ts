@@ -30,6 +30,7 @@ describe("loadConfig", () => {
     expect(config.WS_ACCEPT_RATE_PER_SEC).toBe(500);
     expect(config.CHAT_STAND_SIZE).toBe(2000);
     expect(config.RECENT_BALLS_CACHE_SIZE).toBe(1000);
+    expect(config.AI_COMMENTARY_DAILY_LIMIT).toBe(4_000);
     expect(config.ADMIN_EMAILS).toEqual([]);
   });
 

@@ -7,7 +7,11 @@ import { getRedis } from "@/server/lib/redis";
 import { getMatch } from "@/server/services/matches";
 import { DESERT_HAWKS, MONSOON_KINGS } from "@/server/sim/rosters";
 import { bowlNext } from "@/server/sim/writer";
-import { connectIntegrationServices, createMatch } from "../support/integration-helpers";
+import {
+  connectIntegrationServices,
+  createMatch,
+  fanWatching,
+} from "../support/integration-helpers";
 
 connectIntegrationServices();
 afterEach(() => setProvider(undefined));
@@ -36,6 +40,7 @@ describe("innings summary job (§8 G2)", () => {
   it("is queued when an innings ends, stored once and broadcast as innings_summary", async () => {
     const matchId = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 1);
     const feed = await listen(matchId);
+    await fanWatching(matchId);
     await finishFirstInnings(matchId);
     await idle();
 
@@ -65,8 +70,34 @@ describe("innings summary job (§8 G2)", () => {
     ]);
   });
 
+  it("asks the fast model, and nobody at all while no fan is watching (decision 12)", async () => {
+    const asked: string[] = [];
+    setProvider({
+      name: "fake",
+      modelFor: (tier) => tier,
+      complete: async (r) => {
+        if (r.feature === "summary") asked.push(r.model);
+        throw new Error("503");
+      },
+    });
+    const unwatched = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 1);
+    await finishFirstInnings(unwatched);
+    await idle();
+    expect(asked).toEqual([]);
+    const doc = await inningsSummariesCollection().findOne({ matchId: unwatched, innings: 1 });
+    expect(doc).toMatchObject({ source: "template" });
+    expect(doc!.highlights).toHaveLength(3);
+
+    const watched = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 1);
+    await fanWatching(watched);
+    await finishFirstInnings(watched);
+    await idle();
+    expect(asked).toEqual(["fast"]);
+  });
+
   it("uses the template when no AI is configured, and skips an innings that isn't over", async () => {
     const matchId = await createMatch(MONSOON_KINGS, DESERT_HAWKS, 1);
+    await fanWatching(matchId);
     setProvider(null);
     await bowlNext(matchId);
     await expect(writeInningsSummary(matchId, 1, 1)).resolves.toBeNull();

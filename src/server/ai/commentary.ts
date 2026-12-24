@@ -10,6 +10,7 @@ import { getDb } from "@/server/lib/mongo";
 import { withTimeout } from "@/server/lib/timeout";
 import { publishToMatch } from "@/server/services/publish";
 import { isAiCommentaryOn } from "@/server/services/settings";
+import { isAnyoneWatching, takeCommentaryCall } from "./budget";
 import { unknownNumbers } from "./guard";
 import { complete } from "./provider";
 
@@ -123,8 +124,11 @@ export async function writeCommentary(
   let source: "ai" | "template" = "template";
 
   // The admin switch (decision 8) is read per ball, so turning it off stops spending at once.
-  const wanted = await isAiCommentaryOn();
-  if (wanted && queuedMs < COMMENTARY_STALE_AFTER_MS) {
+  // Nor is the AI asked while nobody watches, or once today's limit is used up (decision 12).
+  let wanted = (await isAiCommentaryOn()) && (await isAnyoneWatching(ball.matchId));
+  const fresh = queuedMs < COMMENTARY_STALE_AFTER_MS;
+  if (wanted && fresh) wanted = await takeCommentaryCall();
+  if (wanted && fresh) {
     const facts = ballFacts(ball, scoreboard);
     try {
       const result = await complete({
@@ -151,7 +155,7 @@ export async function writeCommentary(
     }
   }
 
-  // Not counted while the admin switch is off: a template line is then what was asked for.
+  // Counted only when an AI line was wanted; otherwise the template is what was asked for.
   if (wanted) recordAiOutcome("commentary", source === "ai" ? "ai" : "fallback");
 
   let stored = false;

@@ -132,7 +132,10 @@ an over, so it can stop halfway and run again without paying anyone twice.
 | Commentary      | Haiku | A template line; an admin can switch the AI off          |
 | Chat moderation | Haiku | The built-in word and pattern check decides, after 1.5 s |
 | Ask AI          | Opus  | An answer built from the facts by a template             |
-| Innings summary | Opus  | A summary built from the facts by a template             |
+| Innings summary | Haiku | A summary built from the facts by a template             |
+
+**Cost.** The match plays day and night, so the AI writes commentary and summaries only while at least one fan
+has the match open, and commentary has a daily limit (4,000 lines). Otherwise the templates are used.
 
 **How invented numbers are stopped.** For a question, the model may only choose one of 12 fixed functions, such
 as `getTopScorers`. Our code runs it on the stored balls and gives the model the facts to put into words. Before

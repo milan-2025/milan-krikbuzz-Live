@@ -76,7 +76,7 @@ layout and screen content only where `architecture.md` says nothing.
    new one starts, so overs that will never be bowled can't be predicted.
 7. **Claude as a fourth AI provider (user, phase 21).** `AI_PROVIDER=anthropic` sits beside
    §8 M6's groq, gemini and openrouter, through the official `@anthropic-ai/sdk`. Fast model
-   `claude-haiku-5-5` (commentary, moderation), smart model `claude-opus-5-5` (Ask, summaries);
+   `claude-haiku-5-5` (commentary, moderation, summaries), smart model `claude-opus-5-5` (Ask);
    `AI_MODEL_FAST` / `AI_MODEL_SMART` override them. `AI_PROVIDER=mock` exists for tests only and
    is refused in production; every test setup forces it, so tests never call a real AI.
 8. **Admin switch for AI commentary (user, phase 21), to control AI spend.** A new admin-only
@@ -104,6 +104,13 @@ layout and screen content only where `architecture.md` says nothing.
 11. **Old predictions are archived too** (the user's decision; §11.3 doesn't mention them). They
     move to `predictionsArchive` with the balls of the same cycle and are deleted after 30 days.
     Points and the leaderboard live in `scores`, so fans lose nothing.
+12. **A small AI bill (user, 2026-12-24).** The demo match plays day and night, so commentary and
+    summaries would be paid for with nobody there. Now: (a) the AI writes them only while at least
+    one fan, on any copy, has the match open (the stand counts in Redis); (b) summaries use the fast
+    model instead of the smart one; (c) AI commentary stops after `AI_COMMENTARY_DAILY_LIMIT` lines
+    a day (default 4,000, nearly 3 hours of play; days are UTC). Otherwise the built-in lines are
+    used, also when Redis can't answer. Free providers were looked at and don't fit: the match has
+    about 34,500 balls a day, Groq's free plan allowed 100 requests.
 
 ## Going live (phase 35)
 

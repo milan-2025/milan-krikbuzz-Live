@@ -578,6 +578,8 @@ See section 7. Target p95 under 1s from DB write to fan receipt. Measure it: the
 - Input = **only that ball's data** plus the current score snapshot (batter, bowler, runs,
   extras, wicket, over.ball, score). Prompt: one vivid line, max 20 words, no numbers that are
   not in the input, no player stats, no invented facts.
+- To keep the cost down (decision 12 in PHASES.md), the AI is asked only while at least one fan has
+  the match open, and at most `AI_COMMENTARY_DAILY_LIMIT` times a day. Otherwise: the template line.
 - 4s timeout. On timeout or error, use a **template line** (e.g. "FOUR! Sharma drives it through
   the covers."), marked `source: "template"`, so every ball always gets a line.
 - Use a small concurrency limit (e.g. 5 in flight per instance). Only the simulator leader
@@ -603,7 +605,7 @@ See section 7. Target p95 under 1s from DB write to fan receipt. Measure it: the
 **AI provider adapter** (`src/server/ai/provider.ts`):
 `complete({ system, user, json?, maxTokens, timeoutMs })`. Providers are chosen by env
 (`AI_PROVIDER=groq|gemini|openrouter`, `AI_MODEL_FAST`, `AI_MODEL_SMART`). Use the fast model for
-commentary and moderation and the smart model for Ask and summaries. Log token usage per feature.
+commentary, moderation and summaries and the smart model for Ask. Log token usage per feature.
 
 ### M7 Product quality
 See section 10 (UI). Every data view has **loading**, **empty** and **error** states. Lighthouse
@@ -614,8 +616,8 @@ When an innings ends (all out, overs finished, or target chased), the leader run
 collects the facts from the stored innings (top scorers, best bowling, boundaries, key wickets,
 fastest-scoring over) and asks the LLM for a short summary + **exactly 3 highlights** using only
 those facts (same number guard as Ask). It is stored in `inningsSummaries`, broadcast as
-`innings_summary`, and shown as a card in the feed. If the AI fails, a template summary is built
-from the same facts.
+`innings_summary`, and shown as a card in the feed. If the AI fails, or nobody
+is watching (decision 12 in PHASES.md), a template summary is built from the same facts.
 
 ### Extra 1: Push notifications for wickets
 - Web Push with VAPID keys (`web-push` library). The user taps a "🔔 Tell me when a wicket falls"

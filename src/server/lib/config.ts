@@ -54,6 +54,8 @@ const envSchema = z.object({
   AI_API_KEY: optionalText,
   AI_MODEL_FAST: optionalText,
   AI_MODEL_SMART: optionalText,
+  /** Decision 12: AI commentary lines per day (UTC), then templates until the next day. 0 = none. */
+  AI_COMMENTARY_DAILY_LIMIT: z.coerce.number().int().min(0).default(4_000),
   /** Mock provider only: how long each answer takes (to test a slow AI). */
   AI_MOCK_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(0),
 

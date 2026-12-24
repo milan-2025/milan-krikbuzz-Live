@@ -102,7 +102,7 @@ export function AdminSettingsPanel() {
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
             {on
-              ? "On: the AI writes a line for every ball. Each ball is one AI call."
+              ? "On: the AI writes a line for every ball while somebody is watching, up to a daily limit. Then fans see the built-in lines."
               : "Off: fans see the built-in commentary lines. No AI calls for commentary."}
           </p>
           <p className="mt-2 text-sm text-ink-muted">

@@ -8,7 +8,7 @@ import { recordAiCall, recordAiTokens } from "@/server/lib/metrics";
  * The AI provider adapter (§8 M6): `complete({ system, user, json?, maxTokens, timeoutMs })`.
  * The provider is chosen by env: groq, gemini, openrouter (§8 M6) or anthropic (Claude, the
  * user's decision 7 in docs/PHASES.md); "mock" for tests. AI keys never leave the server.
- * The fast model does commentary and moderation; the smart model does Ask and summaries.
+ * The fast model does commentary, moderation and innings summaries; the smart model does Ask.
  */
 
 export type ModelTier = "fast" | "smart";
