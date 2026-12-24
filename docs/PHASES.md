@@ -104,6 +104,22 @@ layout and screen content only where `architecture.md` says nothing.
     move to `predictionsArchive` with the balls of the same cycle and are deleted after 30 days.
     Points and the leaderboard live in `scores`, so fans lose nothing.
 
+## Going live (phase 35)
+
+Live since 2026-12-23 at <https://milan-krikbuzz.tech>: two Hostinger servers in Malaysia with 4 vCPU and
+16 GB each, four app copies. That is the smallest server-1 architecture.md §2 allows, so expect
+8,000–15,000 fans. AI commentary was switched off before launch; an admin can turn it on at `/admin`.
+
+| Check | Result |
+| --- | --- |
+| Smoke test, HTTPS, closed ports, key-only login | Pass |
+| The bowling copy killed, 40 fans watching | No ball missed or repeated, fans back in 3 s, play paused for 8 s |
+| Rollback and return, 20 fans watching | No ball missed or repeated |
+| Restore of the nightly backup on another computer | 21,411 records, none failed; the app ran on the copy |
+
+Found on the way: MongoDB 8 can't be trusted on Ubuntu 26.04 (use 24.04), `age` now makes long keys that
+Ubuntu's version can't read, and the browser key for alerts must match the server's.
+
 ## Things to check in the load tests (phase 36)
 
 Found in phase 34 on a laptop (both copies, MongoDB, Redis, Caddy and k6 sharing 8 vCPUs), so the
