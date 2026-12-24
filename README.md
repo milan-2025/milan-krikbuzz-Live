@@ -24,10 +24,11 @@ Contents: [Test logins](#test-logins) · [Feature status](#feature-status) ·
 | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | **None**  | The live score, commentary, scorecard, leaderboard and offline mode work without an account                                       |
 | **Fan**   | Tap **Join free**: a name, any email address and a password of 8 or more characters. No email is sent, so a made-up address works |
-| **Admin** | Sent to the testers privately. It isn't here because this repo is public and an admin can pause the match for everyone            |
+| **Admin** | Sign in with `milansinghdav@gmail.com` and password `Milansingh@1`. Fan features (guesses, chat, Ask AI) work with it too         |
 
-An admin gets the page `/admin`, which switches AI commentary on and off, and may call
-`POST /api/matches/demo/simulate`. On your own computer you can make any account an admin: see
+This admin login is for the testers and works on the live site. An admin gets the page `/admin`, which switches
+AI commentary on and off, and may call `POST /api/matches/demo/simulate`, which can pause the match for
+everybody: please resume it afterwards. On your own computer you can make any account an admin: see
 [Run it locally](#run-it-locally).
 
 ## Feature status
@@ -332,7 +333,7 @@ key if there is one.
 - **Limits you will meet:** 10 sign-ups or log-ins per minute from one IP address, 5 chat messages per
   10 seconds, and 10 AI questions per minute. All answer `429` with `Retry-After`. For the load tests,
   use the test fans above instead of signing up thousands.
-- **Ask for an admin account** to use `POST /api/matches/demo/simulate`: pause, resume, change the speed,
+- **Use the admin login** from [Test logins](#test-logins) for `POST /api/matches/demo/simulate`: pause, resume, change the speed,
   bowl the next ball or start again.
 - **For 100,000 fans, first move to Stage B.** Stage A today (4 vCPU / 16 GB) passes
   every rule with 20,000 fans watching and about 2,500 guesses in 5 seconds; the results are in
